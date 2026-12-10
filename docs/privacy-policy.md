@@ -2,7 +2,7 @@
 
 **Product:** Guest Sponsor Info for Microsoft Entra B2B\
 **Publisher:** Workoho GmbH\
-**Effective date:** 2026-03-25
+**Effective date:** 2026-12-10
 
 ---
 
