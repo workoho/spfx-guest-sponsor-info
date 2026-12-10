@@ -89,6 +89,11 @@
 .PARAMETER SkipGraphRoleAssignments
     Defer Microsoft Graph app role assignments to setup-graph-permissions.ps1.
     Requires Privileged Role Administrator. Default: false (assign now).
+    The summary names the setup-graph-permissions.ps1 of the deployed release:
+    a release download when install.ps1 started this script (the main branch
+    for -Version main), otherwise the file next to this script. Every run
+    resolves that reference first and stops before deploying when it finds no
+    source, whether or not Graph assignments are deferred.
 
 .PARAMETER PreflightOnly
     Install/check required tools, sign in, collect deployment settings, and
@@ -1451,22 +1456,36 @@ function Get-WebPartClientId {
 }
 
 function Get-SetupGraphPermissionsScriptReference {
-  $_localScript = Join-Path $PSScriptRoot 'setup-graph-permissions.ps1'
-  if (Test-Path $_localScript) {
-    return $_localScript
+  # install.ps1 passes -InstallerVersion and deletes its extract directory when
+  # this script returns, so it gets a download URL, never the local path.
+  # No releases/latest URL either: that redirect moves with every release.
+  $_ref = $InstallerVersion
+  if ($_ref -eq 'latest') {
+    # install.ps1 followed releases/latest to the package this script came
+    # from; its version.json names that release.
+    $_versionFile = Join-Path $PSScriptRoot 'version.json'
+    $_ref = 'v' + (Get-Content -Path $_versionFile -Raw -Encoding utf8 | ConvertFrom-Json).version
   }
 
-  $_releaseBaseUrl = 'https://github.com/workoho/spfx-guest-sponsor-info/releases'
-  if ($InstallerVersion -and $InstallerVersion -ne 'latest') {
-    if ($InstallerVersion -match '^v[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.]+)?$') {
-      return "$_releaseBaseUrl/download/$InstallerVersion/setup-graph-permissions.ps1"
-    }
+  if ($_ref -match '^v[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.]+)?$') {
+    return "https://github.com/workoho/spfx-guest-sponsor-info/releases/download/$_ref/setup-graph-permissions.ps1"
+  }
 
+  if ($InstallerVersion -and $InstallerVersion -ne 'latest') {
     $_installerRef = [System.Uri]::EscapeDataString($InstallerVersion)
     return "https://raw.githubusercontent.com/workoho/spfx-guest-sponsor-info/$_installerRef/azure-function/infra/setup-graph-permissions.ps1"
   }
 
-  return "$_releaseBaseUrl/latest/download/setup-graph-permissions.ps1"
+  $_localScript = Join-Path $PSScriptRoot 'setup-graph-permissions.ps1'
+  if (-not $InstallerVersion -and (Test-Path $_localScript)) {
+    return $_localScript
+  }
+
+  throw @(
+    'Could not pin a source for setup-graph-permissions.ps1.',
+    'Run deploy-azure.ps1 from an extracted infra package or a repository checkout,',
+    'or pass -InstallerVersion with a release tag (for example -InstallerVersion v1.2.3).'
+  ) -join ' '
 }
 
 function Initialize-ResourceGroup {
@@ -2796,6 +2815,9 @@ try {
   Write-Host "  Installer source   : $(Get-InstallerSourceDisplayText)" -ForegroundColor DarkGray
   Write-Host "  Function package   : $(Get-FunctionPackageDisplayText)" -ForegroundColor DarkGray
   Write-Host ''
+  # Resolve before anything is deployed: a missing pinned source fails here,
+  # not in the summary after a successful provision.
+  $script:SetupGraphPermissionsScriptReference = Get-SetupGraphPermissionsScriptReference
   Show-PreflightOverview
 
   # ── Install tools and connect to Azure ────────────────────────────────────
@@ -3650,7 +3672,7 @@ try {
       $_miDisplay = if ($_azdMiOid) { $_azdMiOid } else { 'see Azure portal -> Function App -> Identity' }
       $_ns.Add(('  {0,-28}: {1}' -f 'Managed identity object ID', $_miDisplay))
       $_ns.Add(('  {0,-28}: {1}' -f 'TenantId', $script:TenantId))
-      $_ns.Add(('  {0,-28}: {1}' -f 'If needed, run this script', (Get-SetupGraphPermissionsScriptReference)))
+      $_ns.Add(('  {0,-28}: {1}' -f 'If needed, run this script', $script:SetupGraphPermissionsScriptReference))
       $_ns.Add(('  {0,-28}: {1}' -f 'When to run it', 'if the web part shows permission errors'))
     }
     $_ns.Add('')
