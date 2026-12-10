@@ -109,7 +109,7 @@ RUN arch="${TARGETARCH:-$(dpkg --print-architecture)}" \
 
 # shfmt — shell script formatter (https://github.com/mvdan/sh).
 # Installed as a static binary; no Go toolchain required at runtime.
-ARG SHFMT_VERSION=v3.13.1
+ARG SHFMT_VERSION=v3.15.0
 RUN arch="${TARGETARCH:-$(dpkg --print-architecture)}" \
   && case "${arch}" in \
   amd64|x86_64) shfmt_arch="amd64" ;; \

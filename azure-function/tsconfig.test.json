@@ -1,0 +1,10 @@
+{
+  // Type-checks the Jest tests in test/. Kept apart from tsconfig.json so the
+  // production build (src/** only) never compiles tests into dist/.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["jest", "node"],
+    "noEmit": true
+  },
+  "include": ["src/**/*", "test/**/*"]
+}

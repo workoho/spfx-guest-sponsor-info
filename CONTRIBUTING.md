@@ -80,13 +80,14 @@ echo "SPFX_SERVE_TENANT_DOMAIN=<your-tenant>.sharepoint.com" >> .env
 ### Manual setup (without devcontainer)
 
 1. Install **Node.js 22.x** (stay within the `engines` range in `package.json`).
-2. Run the bootstrap script:
+2. Run `mise install` for the lint tools that `mise.toml` pins.
+3. Run the bootstrap script:
 
    ```bash
    ./scripts/bootstrap.sh
    ```
 
-3. Set `SPFX_SERVE_TENANT_DOMAIN` in `.env`.
+4. Set `SPFX_SERVE_TENANT_DOMAIN` in `.env`.
 
 For the full prerequisites list, architecture details, and a breakdown of
 every dev-environment tool, see [docs/development.md](docs/development.md).
@@ -150,7 +151,7 @@ development — do **not** run the full suite after every small edit:
 | Changed files | Command |
 | --- | --- |
 | `src/**/*.{ts,tsx}` | `npm run lint:ts` |
-| `azure-function/src/**/*.ts` | `npm run lint:ts:func` |
+| `azure-function/{src,test}/**/*.ts` | `npm run lint:ts:func` |
 | `**/*.md` | `npm run lint:md` |
 | `.github/**/*.yml`, `azure.yaml` | `npm run lint:yml` |
 | `scripts/*.sh` | `npm run lint:sh` |

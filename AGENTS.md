@@ -77,7 +77,7 @@ and lint to staged files only (not the full suite):
 | Staged files | Action |
 |---|---|
 | `src/**/*.{ts,tsx}` | `eslint --fix` |
-| `azure-function/src/**/*.ts` | `eslint --fix` |
+| `azure-function/{src,test}/**/*.ts` | `eslint --fix` |
 | `**/*.md` | `markdownlint-cli2 --fix` |
 | `src/**/loc/*.js` | `prettier --write` |
 | `.github/**/*.yml`, `website/**/*.{yml,yaml}` | `prettier --write` |
@@ -128,6 +128,7 @@ npm run fix         # Auto-correct formatting
 npm run lint:ts     # TypeScript only
 npm run lint:loc    # Locale .js files (Prettier + syntax + key-order check)
 npm test            # Jest + coverage
+npm run test:func   # Azure Function tests (needs npm ci --prefix azure-function)
 npm start           # Dev server with hot-reload
 npm run build       # Full production build + packaging
 ```
@@ -167,7 +168,7 @@ Run **only** the linter matching the files you touched:
 | Changed files | Command |
 |---|---|
 | `src/**/*.{ts,tsx}` | `npm run lint:ts` |
-| `azure-function/src/**/*.ts` | `npm run lint:ts:func` |
+| `azure-function/{src,test}/**/*.ts` | `npm run lint:ts:func` |
 | `**/*.md` | `npm run lint:md` |
 | `.github/**/*.yml`, `azure.yaml`, `website/**/*.yml` | `npm run lint:yml` |
 | `azure-function/infra/**/*.bicep` | `npm run lint:bicep` |
@@ -188,6 +189,7 @@ remaining issue.
 2. **Lint** → `npm run lint` (full suite — catches anything fix could not resolve)
 3. **Test** → `npm test` (only when logic, components, or services changed —
    skip for docs, config, locale, or style-only changes)
+   For `azure-function/src/**`, run `npm run test:func` as well.
 
 The pre-commit hook (`lint-staged`) already runs targeted fix + lint on staged
 files, so step 1–2 is a safety net more than a strict requirement.
@@ -301,7 +303,7 @@ Every script must be **idempotent** — safe to run multiple times with identica
 - Guard file/config creation with existence checks:
   `[[ ! -f ... ]]`, `[[ ! -d ... ]]`, `command -v`, `git config --get`
 - Use CLI flags that make operations idempotent: `--allow-same-version`,
-  `az bicep install` (always fetches latest), `npm install` (lockfile-driven)
+  `az bicep install --version` (same version on every run), `npm install` (lockfile-driven)
 - Never overwrite files unconditionally — always check first or use `cp -n`
 
 ### Network downloads

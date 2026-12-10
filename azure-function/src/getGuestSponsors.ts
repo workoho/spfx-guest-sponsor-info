@@ -9,6 +9,9 @@ import { Client, GraphError, ResponseType } from '@microsoft/microsoft-graph-cli
 import { TokenCredentialAuthenticationProvider } from '@microsoft/microsoft-graph-client/authProviders/azureTokenCredentials';
 import packageJson from '../package.json';
 import { isNewerVersion, latestGitHubVersion, latestGitHubReleaseUrl } from './releaseState.js';
+// Shared with the Bicep templates (EasyAuth allowedApplications and the API's
+// pre-authorized client), so both sides allow the same client app.
+import sharePointWebClient from '../infra/modules/sharepoint-web-client.json';
 
 /** Version string exposed in every response via X-Api-Version and used for client/server mismatch detection. */
 const FUNCTION_VERSION: string = packageJson.version;
@@ -808,9 +811,8 @@ function validateClientAuthorization(
   // application that acquired the token. For SPFx web parts the calling app is
   // always the Microsoft-managed "SharePoint Online Web Client Extensibility"
   // multi-tenant app — its App ID is globally fixed and identical in every
-  // Entra tenant.  No env-var is needed; the constant is the authoritative value.
+  // Entra tenant, so it is a constant and not a setting.
   // Source: https://www.eliostruyf.com/fix-admin-consent-sp-token-retrieval-flows-spfx/
-  const allowedClientAppId = '08e18876-6177-487e-b8b5-cf950c1e598c';
   const appid = getPrincipalClaim(principal, [
     'appid',
     'azp',
@@ -823,7 +825,7 @@ function validateClientAuthorization(
       reason: 'Principal missing appid/azp (calling application) claim',
     };
   }
-  if (appid !== allowedClientAppId) {
+  if (appid !== sharePointWebClient.appId) {
     return {
       authorized: false,
       reasonCode: 'AUTH_APPID_MISMATCH',
@@ -857,6 +859,128 @@ function resolveCallerOid(request: HttpRequest): string | undefined {
   }
 
   return undefined;
+}
+
+/**
+ * Outcome of authorizeRequest: the validated caller OID, or the error
+ * response the endpoint returns as is.
+ */
+type RequestAuthorization =
+  | { callerOid: string; response?: undefined }
+  | { callerOid?: undefined; response: HttpResponseInit };
+
+/**
+ * Authorization gate for every endpoint that acts on behalf of a caller.
+ *
+ * 1. Resolves the caller OID (resolveCallerOid). Without one the caller is
+ *    anonymous: rate-limited per endpoint and client IP, then rejected with 401.
+ * 2. Outside the local development host, requires the EasyAuth principal (401)
+ *    and its tenant, audience and calling-app claims (403,
+ *    validateClientAuthorization).
+ *
+ * A new endpoint calls this before anything else that touches caller data.
+ */
+function authorizeRequest(
+  request: HttpRequest,
+  context: InvocationContext,
+  correlationId: string,
+  endpoint: RateLimitEndpoint
+): RequestAuthorization {
+  const callerOid = resolveCallerOid(request);
+  if (!callerOid) {
+    // Anonymous / unauthenticated caller — apply strict IP-based rate limiting
+    // before rejecting, to prevent hammering in dev or on EasyAuth misconfiguration.
+    const clientIp = getClientIp(request);
+    const anonLimit = checkRateLimit(
+      getRateLimitKey(endpoint, `anon:${clientIp}`),
+      ANON_RATE_LIMIT_MAX_REQUESTS,
+      ANON_RATE_LIMIT_WINDOW_MS
+    );
+    if (!anonLimit.allowed) {
+      context.warn('Anonymous caller rate-limited', {
+        reasonCode: 'AUTH_RATE_LIMITED',
+        clientIp: redactIp(clientIp),
+        correlationId,
+      });
+      const response = jsonErrorResponse(
+        request,
+        429,
+        correlationId,
+        'Too Many Requests',
+        'AUTH_RATE_LIMITED',
+        'Request rate limit exceeded. Retry after the provided delay.',
+        true
+      );
+      response.headers = {
+        ...(response.headers ?? {}),
+        'Retry-After': String(anonLimit.retryAfterSeconds ?? 60),
+      };
+      return { response };
+    }
+    context.warn('Anonymous caller rejected — EasyAuth not configured or bypassed', {
+      reasonCode: 'AUTH_CALLER_OID_MISSING',
+      clientIp: redactIp(clientIp),
+      correlationId,
+    });
+    return {
+      response: jsonErrorResponse(
+        request,
+        401,
+        correlationId,
+        'Unauthorized',
+        'AUTH_CALLER_OID_MISSING',
+        'Authenticated caller could not be resolved from EasyAuth headers',
+        false
+      ),
+    };
+  }
+
+  // Validate the EasyAuth principal belongs to our tenant and API audience.
+  // Skipped only on the local development host, where EasyAuth is absent.
+  if (isLocalDevelopmentHost()) return { callerOid };
+
+  const principal = parseEasyAuthPrincipal(request);
+  if (!principal) {
+    logRejection(context, 'AUTH_PRINCIPAL_MISSING', 'No valid EasyAuth principal header present', {
+      step: 'client-validation-start',
+      correlationId,
+    });
+    return {
+      response: jsonErrorResponse(
+        request,
+        401,
+        correlationId,
+        'Unauthorized',
+        'AUTH_PRINCIPAL_MISSING',
+        'EasyAuth principal header is missing or invalid',
+        false
+      ),
+    };
+  }
+
+  const validation = validateClientAuthorization(principal, context);
+  if (!validation.authorized) {
+    const reasonCode = validation.reasonCode ?? 'AUTH_VALIDATION_FAILED';
+    logRejection(context, reasonCode, validation.reason ?? 'Unknown authorization failure', {
+      step: 'client-validation-failed',
+      tid: validation.tid,
+      callerOid: redactGuid(callerOid),
+      correlationId,
+    });
+    return {
+      response: jsonErrorResponse(
+        request,
+        403,
+        correlationId,
+        'Forbidden',
+        reasonCode,
+        'Request token failed tenant or audience validation',
+        false
+      ),
+    };
+  }
+
+  return { callerOid };
 }
 
 /**
@@ -1077,95 +1201,9 @@ export async function getGuestSponsors(
     };
   }
 
-  const callerOid = resolveCallerOid(request);
-  if (!callerOid) {
-    // Anonymous / unauthenticated caller — apply strict IP-based rate limiting
-    // before rejecting, to prevent hammering in dev or on EasyAuth misconfiguration.
-    const clientIp = getClientIp(request);
-    const anonLimit = checkRateLimit(
-      getRateLimitKey('getGuestSponsors', `anon:${clientIp}`),
-      ANON_RATE_LIMIT_MAX_REQUESTS,
-      ANON_RATE_LIMIT_WINDOW_MS
-    );
-    if (!anonLimit.allowed) {
-      context.warn('Anonymous caller rate-limited', {
-        reasonCode: 'AUTH_RATE_LIMITED',
-        clientIp: redactIp(clientIp),
-        correlationId,
-      });
-      const resp = jsonErrorResponse(
-        request,
-        429,
-        correlationId,
-        'Too Many Requests',
-        'AUTH_RATE_LIMITED',
-        'Request rate limit exceeded. Retry after the provided delay.',
-        true
-      );
-      resp.headers = {
-        ...(resp.headers ?? {}),
-        'Retry-After': String(anonLimit.retryAfterSeconds ?? 60),
-      };
-      return resp;
-    }
-    context.warn('Anonymous caller rejected — EasyAuth not configured or bypassed', {
-      reasonCode: 'AUTH_CALLER_OID_MISSING',
-      clientIp: redactIp(clientIp),
-      correlationId,
-    });
-    return jsonErrorResponse(
-      request,
-      401,
-      correlationId,
-      'Unauthorized',
-      'AUTH_CALLER_OID_MISSING',
-      'Authenticated caller could not be resolved from EasyAuth headers',
-      false
-    );
-  }
-
-  // Validate the EasyAuth principal belongs to our tenant and API audience.
-  // Skipped only on the local development host, where EasyAuth is absent.
-  if (!isLocalDevelopmentHost()) {
-    const principal = parseEasyAuthPrincipal(request);
-    if (!principal) {
-      logRejection(context, 'AUTH_PRINCIPAL_MISSING', 'No valid EasyAuth principal header present', {
-        step: 'client-validation-start',
-        correlationId,
-      });
-      return jsonErrorResponse(
-        request,
-        401,
-        correlationId,
-        'Unauthorized',
-        'AUTH_PRINCIPAL_MISSING',
-        'EasyAuth principal header is missing or invalid',
-        false
-      );
-    }
-
-    const validation = validateClientAuthorization(principal, context);
-    if (!validation.authorized) {
-      const reasonCode = validation.reasonCode ?? 'AUTH_VALIDATION_FAILED';
-      logRejection(context, reasonCode, validation.reason ?? 'Unknown authorization failure', {
-        step: 'client-validation-failed',
-        tid: validation.tid,
-        callerOid: redactGuid(callerOid),
-        correlationId,
-      });
-      return jsonErrorResponse(
-        request,
-        403,
-        correlationId,
-        'Forbidden',
-        reasonCode,
-        'Request token failed tenant or audience validation',
-        false
-      );
-    }
-
-    context.log(`Client authorization validated for tenant ${validation.tid}`);
-  }
+  const authorization = authorizeRequest(request, context, correlationId, 'getGuestSponsors');
+  if (authorization.response) return authorization.response;
+  const { callerOid } = authorization;
 
   const rateLimitConfig = getRateLimitConfig();
   if (rateLimitConfig.enabled) {
@@ -1872,84 +1910,9 @@ export async function getPresence(
     );
   }
 
-  const callerOid = resolveCallerOid(request);
-  if (!callerOid) {
-    const clientIp = getClientIp(request);
-    const anonLimit = checkRateLimit(
-      getRateLimitKey('getPresence', `anon:${clientIp}`),
-      ANON_RATE_LIMIT_MAX_REQUESTS,
-      ANON_RATE_LIMIT_WINDOW_MS
-    );
-    if (!anonLimit.allowed) {
-      const resp = jsonErrorResponse(
-        request,
-        429,
-        correlationId,
-        'Too Many Requests',
-        'AUTH_RATE_LIMITED',
-        'Request rate limit exceeded. Retry after the provided delay.',
-        true
-      );
-      resp.headers = {
-        ...(resp.headers ?? {}),
-        'Retry-After': String(anonLimit.retryAfterSeconds ?? 60),
-      };
-      return resp;
-    }
-    context.warn('Anonymous caller rejected — EasyAuth not configured or bypassed', {
-      reasonCode: 'AUTH_CALLER_OID_MISSING',
-      clientIp: redactIp(clientIp),
-      correlationId,
-    });
-    return jsonErrorResponse(
-      request,
-      401,
-      correlationId,
-      'Unauthorized',
-      'AUTH_CALLER_OID_MISSING',
-      'Authenticated caller could not be resolved from EasyAuth headers',
-      false
-    );
-  }
-
-  if (!isLocalDevelopmentHost()) {
-    const principal = parseEasyAuthPrincipal(request);
-    if (!principal) {
-      logRejection(context, 'AUTH_PRINCIPAL_MISSING', 'No valid EasyAuth principal header present', {
-        step: 'client-validation-start',
-        correlationId,
-      });
-      return jsonErrorResponse(
-        request,
-        401,
-        correlationId,
-        'Unauthorized',
-        'AUTH_PRINCIPAL_MISSING',
-        'EasyAuth principal header is missing or invalid',
-        false
-      );
-    }
-
-    const validation = validateClientAuthorization(principal, context);
-    if (!validation.authorized) {
-      const reasonCode = validation.reasonCode ?? 'AUTH_VALIDATION_FAILED';
-      logRejection(context, reasonCode, validation.reason ?? 'Unknown authorization failure', {
-        step: 'client-validation-failed',
-        tid: validation.tid,
-        callerOid: redactGuid(callerOid),
-        correlationId,
-      });
-      return jsonErrorResponse(
-        request,
-        403,
-        correlationId,
-        'Forbidden',
-        reasonCode,
-        'Request token failed tenant or audience validation',
-        false
-      );
-    }
-  }
+  const authorization = authorizeRequest(request, context, correlationId, 'getPresence');
+  if (authorization.response) return authorization.response;
+  const { callerOid } = authorization;
 
   const rateLimitConfig = getRateLimitConfig();
   if (rateLimitConfig.enabled) {
@@ -2249,51 +2212,9 @@ export async function getPhoto(
     );
   }
 
-  const callerOid = resolveCallerOid(request);
-  if (!callerOid) {
-    const clientIp = getClientIp(request);
-    const anonLimit = checkRateLimit(
-      getRateLimitKey('getPhoto', `anon:${clientIp}`),
-      ANON_RATE_LIMIT_MAX_REQUESTS,
-      ANON_RATE_LIMIT_WINDOW_MS
-    );
-    if (!anonLimit.allowed) {
-      const resp = jsonErrorResponse(
-        request, 429, correlationId,
-        'Too Many Requests', 'AUTH_RATE_LIMITED',
-        'Request rate limit exceeded. Retry after the provided delay.', true
-      );
-      resp.headers = { ...(resp.headers ?? {}), 'Retry-After': String(anonLimit.retryAfterSeconds ?? 60) };
-      return resp;
-    }
-    context.warn('getPhoto: anonymous caller rejected', { correlationId });
-    return jsonErrorResponse(
-      request, 401, correlationId,
-      'Unauthorized', 'AUTH_CALLER_OID_MISSING',
-      'Authenticated caller could not be resolved from EasyAuth headers', false
-    );
-  }
-
-  if (!isLocalDevelopmentHost()) {
-    const principal = parseEasyAuthPrincipal(request);
-    if (!principal) {
-      return jsonErrorResponse(
-        request, 401, correlationId,
-        'Unauthorized', 'AUTH_PRINCIPAL_MISSING',
-        'EasyAuth principal header is missing or invalid', false
-      );
-    }
-    const validation = validateClientAuthorization(principal, context);
-    if (!validation.authorized) {
-      const reasonCode = validation.reasonCode ?? 'AUTH_VALIDATION_FAILED';
-      logRejection(context, reasonCode, validation.reason ?? 'Authorization failure', { correlationId });
-      return jsonErrorResponse(
-        request, 403, correlationId,
-        'Forbidden', reasonCode,
-        'Request token failed tenant validation', false
-      );
-    }
-  }
+  const authorization = authorizeRequest(request, context, correlationId, 'getPhoto');
+  if (authorization.response) return authorization.response;
+  const { callerOid } = authorization;
 
   const rateLimitConfig = getRateLimitConfig();
   if (rateLimitConfig.enabled) {

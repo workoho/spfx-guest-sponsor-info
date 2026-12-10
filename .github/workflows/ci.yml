@@ -50,27 +50,62 @@ jobs:
           path: jest-output/coverage/
           retention-days: 14
 
-  infra-lint:
-    name: Bicep and decision record checks
+  # The Azure Function is its own npm package; the root `npm test` (heft)
+  # does not reach it.
+  function-test:
+    name: Azure Function build and tests
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: azure-function
 
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Linter results depend on the Bicep version's resource type data, so CI
-      # installs the exact version that scripts/lint-bicep.sh requires.
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: azure-function/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Test
+        run: npm test
+
+  infra-lint:
+    name: Bicep and decision record checks
+    runs-on: ubuntu-latest
+    # Install only the Bicep pin from mise.toml (see scripts/lint-bicep.sh).
+    env:
+      MISE_ENABLE_TOOLS: github:Azure/bicep
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
       - name: Install Bicep CLI
-        run: |
-          az bicep install --version "v$(bash scripts/lint-bicep.sh --required-version)"
-          az bicep version
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          # mise.toml cannot pin mise itself.
+          version: 2026.12.4
+          # Only main saves the tool cache; a pull request restores main's.
+          cache_save: ${{ github.event_name == 'push' }}
+
+      # Fails here if mise did not install the pin or the binary does not run;
+      # lint-bicep.sh would otherwise fall back to the runner's own Bicep.
+      - name: Check Bicep CLI
+        run: '"$(mise which bicep)" --version'
 
       # Fails on any linter warning, on a template that does not build, and on
-      # a template that differs from `bicep format` output. BICEP_CLI=az keeps
-      # the pinned az bicep even if the runner image ships a standalone bicep.
+      # a template that differs from `bicep format` output.
       - name: Lint Bicep templates
-        env:
-          BICEP_CLI: az
         run: npm run lint:bicep
 
       - name: Check decision records
