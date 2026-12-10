@@ -2528,11 +2528,11 @@ export async function getAddressMap(
     );
   }
 
-  // The token is optional, so this check is what bounds every request: the
-  // address of a sponsor getGuestSponsors would return under its loosest
-  // filter (sponsorFilter=any, requireUserMailbox=false), which the caller can
-  // ask for. Disabled accounts, resource accounts and sponsors without any
-  // active plan are withheld there, so they are refused here.
+  // The token is optional, so this check is what bounds every request.
+  // getGuestSponsors withholds the address of disabled accounts, resource
+  // accounts and sponsors without any active plan under every filter the
+  // caller can choose, so these are refused here. The license and mailbox
+  // filters are caller-chosen and not mirrored; see security-assessment.md.
   const eligible = user !== undefined
     && user.accountEnabled === true
     && user.isResourceAccount !== true

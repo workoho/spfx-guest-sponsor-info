@@ -92,14 +92,16 @@ account has key authentication disabled.
 - `getAddressMap` takes a sponsor ID, not an address, and reads the address
   from Graph, so a signed-in user cannot use it to geocode arbitrary input on
   the customer's Azure Maps account.
-- It serves only sponsors whose address `getGuestSponsors` would return to
-  the same caller. Managers are refused, and so are disabled accounts,
-  resource accounts and sponsors without any active plan, checked on every
-  request. The presence token narrows the set further to the sponsors the
-  caller actually received, but it is optional, so the bound is what
-  `getGuestSponsors` discloses under its loosest filter
-  (`sponsorFilter=any`, `requireUserMailbox=false`), which the caller can
-  request anyway.
+- It serves only the caller's direct sponsors, never a manager. On every
+  request it refuses disabled accounts, resource accounts and sponsors
+  without any active plan, which `getGuestSponsors` withholds under every
+  filter. With a presence token it serves only the sponsors whose address
+  the caller actually received.
+- The token is optional, and the license and mailbox filters are chosen by
+  the caller's query string, so they are not mirrored. One edge case is
+  therefore served without a token but never returned by `getGuestSponsors`:
+  an enabled direct sponsor whose mailbox purpose is shared or room and
+  whose active plans include no Exchange plan.
 - Rendered maps are cached per Function worker for a day, which bounds the
   Azure Maps transactions per distinct address.
 
