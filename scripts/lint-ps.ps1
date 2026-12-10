@@ -19,10 +19,9 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-# PSScriptAnalyzer is a PowerShell module, so mise.toml cannot pin it. Rule
-# results differ between versions. When this version is installed it is the
-# one imported, as in CI; otherwise any newer one passes, as mise.toml's
-# Bicep pin does locally.
+# PSScriptAnalyzer is a module, so mise.toml cannot pin it. Import this
+# version if installed (as in CI, where the runner image ships another one),
+# else any newer one.
 $AnalyzerVersion = '1.25.0'
 
 if ($InstallAnalyzer) {

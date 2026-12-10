@@ -30,7 +30,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
         with:
-          node-version: "22"
+          node-version-file: .nvmrc
           cache: "npm"
 
       - name: Install dependencies
@@ -66,7 +66,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
         with:
-          node-version: "22"
+          node-version-file: .nvmrc
           cache: "npm"
           cache-dependency-path: azure-function/package-lock.json
 
@@ -79,10 +79,8 @@ jobs:
       - name: Test
         run: npm test
 
-  # Runs scripts/lint.sh, the whole chain behind `npm run lint`: ESLint for
-  # the web part and the Function, Markdown, YAML, locales, actionlint, Bicep,
-  # shellcheck, PSScriptAnalyzer and the decision records. Each step reports
-  # on its own and the job fails if any step failed.
+  # Runs scripts/lint.sh, the same lint:* steps as `npm run lint`. Every step
+  # reports on its own; the job fails if any of them failed.
   lint:
     name: Lint
     runs-on: ubuntu-latest
@@ -125,8 +123,6 @@ jobs:
       - name: Check Bicep CLI
         run: '"$(mise which bicep)" --version'
 
-      # The runner image ships its own PSScriptAnalyzer; lint-ps.ps1 imports
-      # the pinned version when it is installed.
       - name: Install PSScriptAnalyzer
         run: pwsh -NoProfile -NonInteractive -File scripts/lint-ps.ps1 -InstallAnalyzer
 
