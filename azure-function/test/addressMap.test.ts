@@ -247,7 +247,7 @@ describe('getAddressMap', () => {
 
     expect(response.status).toBe(200);
     expect(bodyOf(response).mapUrl).toBe(`data:image/png;base64,${PNG_BYTES.toString('base64')}`);
-    expect(response.headers).toEqual(expect.objectContaining({ 'Cache-Control': 'private, max-age=3600' }));
+    expect(response.headers).toEqual(expect.objectContaining({ 'Cache-Control': 'no-store' }));
 
     const geocode = requestedUrl(0);
     expect(geocode.origin + geocode.pathname).toBe('https://atlas.microsoft.com/geocode');

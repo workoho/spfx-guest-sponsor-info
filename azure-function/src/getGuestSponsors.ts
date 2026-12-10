@@ -2436,9 +2436,6 @@ async function authorizeAddressTarget(
   }
 }
 
-/** How long the browser may reuse a map response for the same request URL. */
-const ADDRESS_MAP_BROWSER_CACHE_SECONDS = 3600;
-
 /**
  * HTTP GET - returns the inline map image for a sponsor's or manager's address,
  * rendered by Azure Maps with the Function's managed identity.
@@ -2589,7 +2586,10 @@ export async function getAddressMap(
   const response = jsonResponse({ mapUrl: arrayBufferToDataUrl(image, 'image/png') }, 200, request, correlationId);
   response.headers = {
     ...(response.headers ?? {}),
-    'Cache-Control': `private, max-age=${ADDRESS_MAP_BROWSER_CACHE_SECONDS}`,
+    // Not cached by the browser: its HTTP cache is not partitioned by the
+    // signed-in account, so a cached map would skip the authorization above
+    // after an account switch. The per-worker cache keeps Azure Maps cost down.
+    'Cache-Control': 'no-store',
   };
   return response;
 }
