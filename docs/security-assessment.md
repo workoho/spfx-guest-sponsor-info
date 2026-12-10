@@ -99,9 +99,10 @@ account has key authentication disabled.
   the caller actually received.
 - The token is optional, and the license and mailbox filters are chosen by
   the caller's query string, so they are not mirrored. One edge case is
-  therefore served without a token but never returned by `getGuestSponsors`:
-  an enabled direct sponsor whose mailbox purpose is shared or room and
-  whose active plans include no Exchange plan.
+  therefore served without a token but never returned by `getGuestSponsors`,
+  and only when MailboxSettings.Read is granted: an enabled direct sponsor
+  whose mailbox purpose is anything but `user` or `linked` and whose active
+  plans include no Exchange plan.
 - Rendered maps are cached per Function worker for a day, which bounds the
   Azure Maps transactions per distinct address.
 
