@@ -14,7 +14,6 @@ module.exports = {
   transform: {
     '^.+\\.ts$': ['ts-jest', { tsconfig: '<rootDir>/tsconfig.test.json' }],
   },
-  // Each test file resets module state itself; clearing mocks keeps call
-  // counts from leaking between tests.
+  // Keeps mock call counts from leaking between tests.
   clearMocks: true,
 };
