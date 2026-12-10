@@ -79,18 +79,40 @@ jobs:
       - name: Test
         run: npm test
 
-  infra-lint:
-    name: Bicep and decision record checks
+  # Runs scripts/lint.sh, the whole chain behind `npm run lint`: ESLint for
+  # the web part and the Function, Markdown, YAML, locales, actionlint, Bicep,
+  # shellcheck, PSScriptAnalyzer and the decision records. Each step reports
+  # on its own and the job fails if any step failed.
+  lint:
+    name: Lint
     runs-on: ubuntu-latest
-    # Install only the Bicep pin from mise.toml (see scripts/lint-bicep.sh).
     env:
-      MISE_ENABLE_TOOLS: github:Azure/bicep
+      # Node comes from setup-node, which also caches npm; mise reads .nvmrc
+      # too and would install it a second time.
+      MISE_DISABLE_TOOLS: node
 
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Install Bicep CLI
+      - name: Set up Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v6
+        with:
+          node-version-file: .nvmrc
+          cache: "npm"
+          cache-dependency-path: |
+            package-lock.json
+            azure-function/package-lock.json
+
+      # ESLint, Prettier and markdownlint-cli2 come from the root package.
+      # The Function's ESLint run is type-aware and resolves its imports from
+      # azure-function/node_modules.
+      - name: Install dependencies
+        run: |
+          npm ci
+          npm ci --prefix azure-function
+
+      - name: Install lint tools from mise.toml
         uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           # mise.toml cannot pin mise itself.
@@ -103,10 +125,10 @@ jobs:
       - name: Check Bicep CLI
         run: '"$(mise which bicep)" --version'
 
-      # Fails on any linter warning, on a template that does not build, and on
-      # a template that differs from `bicep format` output.
-      - name: Lint Bicep templates
-        run: npm run lint:bicep
+      # The runner image ships its own PSScriptAnalyzer; lint-ps.ps1 imports
+      # the pinned version when it is installed.
+      - name: Install PSScriptAnalyzer
+        run: pwsh -NoProfile -NonInteractive -File scripts/lint-ps.ps1 -InstallAnalyzer
 
-      - name: Check decision records
-        run: npm run lint:decisions
+      - name: Lint
+        run: bash scripts/lint.sh
