@@ -79,8 +79,9 @@ updates:
       include: "scope"
     ignore:
       # @types/node major upgrades require a coordinated change across multiple
-      # files (engines.node in package.json, WEBSITE_NODE_DEFAULT_VERSION in
-      # main.bicep, and the Azure Function runtime setting).
+      # files (engines.node in azure-function/package.json and the Flex
+      # Consumption runtime version in infra/modules/functionapp.bicep,
+      # functionAppConfig.runtime.version).
       # Block major bumps here and do Node runtime upgrades fully manually.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
