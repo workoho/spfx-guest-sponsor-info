@@ -171,7 +171,7 @@ Das Web Part wird als Release-Paket auf GitHub verteilt, nicht über den
 Microsoft Commercial Marketplace. Jedes Release enthält
 `guest-sponsor-info.sppkg`, eine `checksums.txt` mit dem SHA256-Hash und
 eine GitHub-Build-Provenance-Attestierung. Der
-[Deployment Guide auf GitHub](https://github.com/workoho/spfx-guest-sponsor-info/blob/main/docs/deployment.md#integrity-check-before-package-upload-github-releases-path)
+[Deployment Guide auf GitHub](https://github.com/workoho/spfx-guest-sponsor-info/blob/main/docs/deployment.md#integrity-check-before-package-upload)
 zeigt, wie Sie beides vor dem Hochladen prüfen.
 
 **Installation über das SharePoint Admin Center:**

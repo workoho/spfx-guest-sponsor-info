@@ -27,9 +27,8 @@ Sie brauchen:
   für den einen Befehl in Teil 1;
 - eine SharePoint-Kommunikationswebsite, die Ihre Gast-Landingpage wird.
 
-Guest Sponsor Info ist kostenlos. Es steht nicht im Microsoft Marketplace:
-Sie installieren es aus dem GitHub-Release, derselben Datei, die der
-Marketplace ausgeliefert hätte.
+Guest Sponsor Info ist kostenlos. Sie installieren es aus dem
+GitHub-Release; im Microsoft Marketplace ist es nicht gelistet.
 
 ## Teil 1: Web Part in SharePoint installieren
 

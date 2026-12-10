@@ -303,7 +303,7 @@ cta:
     companion Azure Function with one installer command. The built-in Setup
     Wizard connects the two on your landing page. Source-available and free
     to use for noncompeting purposes.
-  deploy: Install
+  install: Install
   github: View on GitHub
 
 footer:

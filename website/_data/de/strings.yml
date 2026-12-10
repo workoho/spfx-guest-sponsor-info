@@ -327,7 +327,7 @@ cta:
     bereit. Der integrierte Setup-Assistent verbindet beides auf Ihrer
     Landingpage. Quelltext einsehbar, für nicht konkurrierende Zwecke
     kostenlos nutzbar.
-  deploy: Installation
+  install: Installation
   github: Auf GitHub ansehen
 
 footer:

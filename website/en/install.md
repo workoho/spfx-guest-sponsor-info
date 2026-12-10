@@ -18,17 +18,17 @@ lead: >-
 You need:
 
 - the **SharePoint Administrator** role in Microsoft 365, for Part 1;
-- an Azure subscription in the same tenant, where you are **Owner**, and the Entra roles **Cloud Application
-  Administrator** and **Privileged Role Administrator**, for Part 2. A Global
-  Administrator holds both Entra roles;
+- an Azure subscription in the same tenant, where you are **Owner**, and
+  the Entra roles **Cloud Application Administrator** and **Privileged Role
+  Administrator**, for Part 2. A Global Administrator holds both Entra
+  roles;
 - a Windows computer with
   [PowerShell 7](https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-windows),
   for the one command in Part 1;
 - a SharePoint communication site that will be your guest landing page.
 
-Guest Sponsor Info is free to use. It is not listed in the Microsoft
-marketplace: you install it from its GitHub release, the same file the
-marketplace would have delivered.
+Guest Sponsor Info is free to use. You install it from its GitHub release;
+it is not listed in the Microsoft marketplace.
 
 ## Part 1: Install the web part in SharePoint
 

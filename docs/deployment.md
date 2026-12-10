@@ -56,7 +56,7 @@ not through the Microsoft commercial marketplace. For a single
 step-by-step path without the alternatives below, see the
 [Install page](https://guest-sponsor-info.workoho.cloud/en/install/).
 
-### Integrity check before package upload (GitHub Releases path)
+### Integrity check before package upload
 
 Verify the downloaded `.sppkg` before upload.
 
