@@ -89,10 +89,11 @@
 .PARAMETER SkipGraphRoleAssignments
     Defer Microsoft Graph app role assignments to setup-graph-permissions.ps1.
     Requires Privileged Role Administrator. Default: false (assign now).
-    The summary names the pinned release download when install.ps1 started
-    this script, otherwise the setup-graph-permissions.ps1 next to it. Every
-    run resolves that reference first and stops before deploying when it
-    cannot be pinned, whether or not Graph assignments are deferred.
+    The summary names the setup-graph-permissions.ps1 of the deployed release:
+    a release download when install.ps1 started this script (the main branch
+    for -Version main), otherwise the file next to this script. Every run
+    resolves that reference first and stops before deploying when it finds no
+    source, whether or not Graph assignments are deferred.
 
 .PARAMETER PreflightOnly
     Install/check required tools, sign in, collect deployment settings, and
