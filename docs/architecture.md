@@ -67,6 +67,8 @@ unaffected.
   - Renders sponsor cards (one-time on page load)
   - Loads manager photos via Azure Function photo proxy (`/api/getPhoto`)
     (sponsor photos are already embedded in the function response)
+  - Loads the inline address map on demand via `/api/getAddressMap`; the
+    Function geocodes and renders it with Azure Maps under its Managed Identity
 
 [Presence polling – ongoing, separate from initial load]
   - Web part polls Guest Sponsor API at adaptive intervals:
@@ -139,13 +141,15 @@ is not self-scoped — GDPR concern). The function sidesteps all of this.
      Extensibility application
   This is defense-in-depth on top of EasyAuth's own validation (v2.0 issuer, allowed audience,
   and `allowedApplications` restricted to the same SharePoint client app).
-- **Scoped follow-up authorization:** `getPresence` and `getPhoto` only serve sponsor or manager IDs
-  authorized for the current caller. Preferred path is a short-lived HMAC-signed `X-Presence-Token`;
-  fallback is a live sponsor lookup and fail-safe drop or deny behavior.
+- **Scoped follow-up authorization:** `getPresence`, `getPhoto` and `getAddressMap` only serve sponsor
+  or manager IDs authorized for the current caller. Preferred path is a short-lived HMAC-signed
+  `X-Presence-Token`; fallback is a live sponsor lookup and fail-safe drop or deny behavior.
+  `getAddressMap` takes no address from the browser: it reads the address from Graph, so it cannot
+  be used to geocode arbitrary input.
 - **CORS** restricted to the tenant's SharePoint origin.
-- **No secrets stored;** Managed Identity for Graph and storage access (RBAC, no keys).
-- **Client bundle posture:** The downloaded web part bundle contains no secrets. Treat optional
-  client-side configuration such as the Azure Maps subscription key as visible to page viewers.
+- **No secrets stored;** Managed Identity for Graph, storage and Azure Maps access (RBAC, no keys).
+  The Azure Maps account has key authentication disabled (`disableLocalAuth: true`).
+- **Client bundle posture:** The downloaded web part bundle and its properties contain no secrets.
 - **Caller OID redacted** in function logs; client validation failures include structured reason
   codes and diagnostics without exposing full GUIDs.
 - **Rate limit:** Two tiers — anonymous callers (no OID, e.g. dev without EasyAuth) are always

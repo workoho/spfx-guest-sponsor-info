@@ -90,8 +90,8 @@ Expected data in the supplied environment:
    location, and map link.
 
 If an inline Azure Maps preview is visible, it should load successfully.
-If no Azure Maps key was configured for the supplied site, only the external map
-link is expected.
+If the inline map preview is turned off for the supplied site, only the external
+map link is expected.
 
 ---
 

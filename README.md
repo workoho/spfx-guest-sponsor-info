@@ -294,9 +294,9 @@ Edit a modern page → add the *Guest Sponsor Info* web part.
   the expected SharePoint client application.
 - Follow-up presence and photo requests are limited to sponsor or manager IDs
   authorized for the current caller.
-- The client bundle contains no secrets. Treat optional client-side
-  configuration such as the Azure Maps subscription key as visible to page
-  viewers.
+- The client bundle and the web part properties contain no secrets. The
+  inline address map is rendered by the Azure Function with its Managed
+  Identity; the Azure Maps account accepts no keys.
 - The main residual risk is the Azure Function's server-side Graph permission
   scope plus any admin configuration drift around EasyAuth, SharePoint access,
   CORS, and Azure RBAC.

@@ -82,9 +82,9 @@
   <li>Microsoft Teams chat and call links require the guest to already be added to at least one Microsoft Team in the
     resource tenant. If Microsoft Teams is not yet available for that guest, the solution shows a clear notice instead
     of a broken action.</li>
-  <li>Inline map preview requires an Azure Maps key. In the default Guest Sponsor API deployment path, an Azure Maps
-    account is created for you, and you only need to copy its key into the web part settings. Without a key, the
-    solution can still show an external map link.</li>
+  <li>Inline map preview requires the Azure Maps account that the default Guest Sponsor API deployment creates for
+    you. The API renders the map with its Managed Identity, so no key goes into the web part settings. Without that
+    account, the solution can still show an external map link.</li>
 </ul>
 
 <p><strong>Get started, help, and contact</strong></p>
