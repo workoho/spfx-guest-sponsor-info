@@ -105,6 +105,7 @@ echo ""
 # accept the X-Dev-User-OID header and MOCK_MODE and skip the EasyAuth claim
 # checks. The function ignores this flag when running in Azure (WEBSITE_SITE_NAME).
 export LOCAL_DEV_MODE=true
+# NODE_ENV gates nothing in the function; it stays for library defaults.
 export NODE_ENV="${NODE_ENV:-development}"
 
 # Node ≥17 resolves 'localhost' to ::1 (IPv6) by default, but the devcontainer

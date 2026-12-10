@@ -330,10 +330,6 @@ module functionApp './modules/functionapp.bicep' = {
     tenantId: tenantId
     tenantName: tenantName
     appClientId: appClientId
-    appInsightsConnectionString: enableMonitoringEnabled
-      #disable-next-line BCP318 // Safe: monitoring module is always deployed when enableMonitoringEnabled=true.
-      ? monitoring.outputs.appInsightsConnectionString
-      : ''
     appInsightsName: enableMonitoringEnabled
       #disable-next-line BCP318 // Safe: monitoring module is always deployed when enableMonitoringEnabled=true.
       ? monitoring.outputs.appInsightsName

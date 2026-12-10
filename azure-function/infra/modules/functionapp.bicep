@@ -46,9 +46,6 @@ param tenantName string
 @description('Client ID (appId) of the EasyAuth App Registration.')
 param appClientId string
 
-@description('Application Insights connection string. Pass an empty string when monitoring is disabled.')
-param appInsightsConnectionString string
-
 @description('Name of the Application Insights component in this resource group. Pass an empty string when monitoring is disabled.')
 param appInsightsName string
 
@@ -124,7 +121,7 @@ resource appServicePlan 'Microsoft.Web/serverfarms@2025-03-01' = {
 // so the identity needs Monitoring Metrics Publisher on it (see below).
 var monitoringAppSettings = monitoringEnabled
   ? [
-      { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: appInsightsConnectionString }
+      { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: appInsights!.properties.ConnectionString }
       { name: 'APPLICATIONINSIGHTS_AUTHENTICATION_STRING', value: 'Authorization=AAD' }
     ]
   : []
@@ -139,6 +136,8 @@ var sharedAppSettings = [
   { name: 'SPONSOR_LOOKUP_TIMEOUT_MS', value: '5000' }
   { name: 'BATCH_TIMEOUT_MS', value: '4000' }
   { name: 'PRESENCE_TIMEOUT_MS', value: '2500' }
+  // NODE_ENV no longer gates authorization or mock data (the Function checks
+  // WEBSITE_SITE_NAME and LOCAL_DEV_MODE); it stays for library defaults.
   { name: 'NODE_ENV', value: 'production' }
   { name: 'APP_VERSION', value: appVersion }
 ]
@@ -255,6 +254,7 @@ resource scmBasicAuthPolicy 'Microsoft.Web/sites/basicPublishingCredentialsPolic
 //   3913510d-42f4-4e42-8a64-420c390055eb  Monitoring Metrics Publisher
 
 var functionAppResourceId = resourceId('Microsoft.Web/sites', functionAppName)
+var monitoringMetricsPublisherRoleId = '3913510d-42f4-4e42-8a64-420c390055eb'
 
 resource storageBlobRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   scope: storageAccount
@@ -289,11 +289,11 @@ resource appInsights 'Microsoft.Insights/components@2020-02-02' existing = if (m
 
 resource monitoringMetricsPublisherRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (monitoringEnabled) {
   scope: appInsights
-  name: guid(appInsights.id, functionAppResourceId, '3913510d-42f4-4e42-8a64-420c390055eb')
+  name: guid(appInsights.id, functionAppResourceId, monitoringMetricsPublisherRoleId)
   properties: {
     roleDefinitionId: subscriptionResourceId(
       'Microsoft.Authorization/roleDefinitions',
-      '3913510d-42f4-4e42-8a64-420c390055eb'
+      monitoringMetricsPublisherRoleId
     )
     principalId: functionApp.identity.principalId
     principalType: 'ServicePrincipal'

@@ -527,9 +527,6 @@ resource brokenSponsorAlert 'Microsoft.Insights/scheduledQueryRules@2026-03-01' 
 
 // ── Outputs ──────────────────────────────────────────────────────────────────
 
-@description('Application Insights connection string for use in the Function App settings.')
-output appInsightsConnectionString string = appInsights.properties.ConnectionString
-
 @description('Resource ID of the Application Insights component (used as alert scope).')
 output appInsightsId string = appInsights.id
 
