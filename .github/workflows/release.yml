@@ -105,7 +105,8 @@ jobs:
       # supply-chain tooling). The SBOM lists all npm dependencies bundled in
       # the deployed ZIP and is consumed by Defender for DevOps and compatible
       # security scanners.
-      # NOTE: SBOM_TOOL_VERSION is a binary download — Dependabot cannot track it.
+      # NOTE: SBOM_TOOL_VERSION is a binary download with a SHA256 pin — Renovate
+      # does not raise it, since no manager moves the hash with the version.
       # Check for new releases manually: https://github.com/microsoft/sbom-tool/releases
       # When bumping SBOM_TOOL_VERSION, update SBOM_TOOL_SHA256 to match:
       #   curl -fsSL <download-url> | sha256sum
