@@ -56,6 +56,7 @@ const DEFAULT_SPONSOR_LOOKUP_TIMEOUT_MS = 5000;
 const DEFAULT_PRESENCE_TIMEOUT_MS = 2500;
 const DEFAULT_BATCH_TIMEOUT_MS = 4000;
 const DEFAULT_PHOTO_TIMEOUT_MS = 5000;
+const DEFAULT_MAPS_TIMEOUT_MS = 5000;
 
 /**
  * In-memory sliding-window rate limiter, keyed by an arbitrary string.
@@ -566,11 +567,12 @@ class TimeoutError extends Error {
 }
 
 /**
- * Converts an ArrayBuffer (binary photo data from Graph) into a base64-encoded
- * data URL suitable for embedding directly in a JSON response body.
+ * Converts binary image data (a Graph photo, an Azure Maps image) into a
+ * base64-encoded data URL suitable for embedding in a JSON response body.
  */
-function arrayBufferToDataUrl(buffer: ArrayBuffer, mimeType = 'image/jpeg'): string {
-  return `data:${mimeType};base64,${Buffer.from(buffer).toString('base64')}`;
+function arrayBufferToDataUrl(buffer: ArrayBuffer | Buffer, mimeType = 'image/jpeg'): string {
+  const bytes = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer);
+  return `data:${mimeType};base64,${bytes.toString('base64')}`;
 }
 
 /**
@@ -1170,6 +1172,181 @@ function jsonErrorResponse(
 }
 
 /**
+ * Answers a CORS preflight with 204 and any method other than GET with 405.
+ * Returns undefined for a GET, which the endpoint then handles.
+ */
+function answerNonGet(request: HttpRequest, correlationId: string): HttpResponseInit | undefined {
+  if (request.method === 'OPTIONS') {
+    return { status: 204, headers: { 'x-correlation-id': correlationId, ...corsHeaders(request) } };
+  }
+  if (request.method === 'GET') return undefined;
+  return {
+    status: 405,
+    body: JSON.stringify({ error: 'Method Not Allowed' }),
+    headers: {
+      'Content-Type': 'application/json',
+      Allow: 'GET, OPTIONS',
+      'x-correlation-id': correlationId,
+      ...corsHeaders(request),
+    },
+  };
+}
+
+/**
+ * Applies the optional per-caller rate limit (RATE_LIMIT_ENABLED) to an
+ * endpoint. Returns the 429 response, or undefined when the call may proceed.
+ */
+function rateLimitCaller(
+  request: HttpRequest,
+  correlationId: string,
+  endpoint: RateLimitEndpoint,
+  callerOid: string
+): HttpResponseInit | undefined {
+  const rateLimitConfig = getRateLimitConfig();
+  if (!rateLimitConfig.enabled) return undefined;
+  const rateLimitResult = checkRateLimit(
+    getRateLimitKey(endpoint, callerOid),
+    rateLimitConfig.maxRequests,
+    rateLimitConfig.windowMs
+  );
+  if (rateLimitResult.allowed) return undefined;
+  const response = jsonErrorResponse(
+    request, 429, correlationId,
+    'Too Many Requests', 'AUTH_RATE_LIMITED',
+    'Request rate limit exceeded. Retry after the provided delay.', true
+  );
+  response.headers = { ...(response.headers ?? {}), 'Retry-After': String(rateLimitResult.retryAfterSeconds ?? 60) };
+  return response;
+}
+
+/**
+ * Graph client authenticated with the app's own credential. The SDK builds its
+ * default middleware pipeline (auth plus default handlers) from the provider.
+ */
+function getGraphClient(credential: TokenCredential): Client {
+  const authProvider = new TokenCredentialAuthenticationProvider(credential, {
+    scopes: ['https://graph.microsoft.com/.default'],
+  });
+  return Client.initWithMiddleware({ authProvider });
+}
+
+/**
+ * The users a caller may ask about by ID: their sponsors and those sponsors'
+ * managers.
+ *
+ * Fast path: the HMAC-signed X-Presence-Token issued by getGuestSponsors.
+ * Fallback: the sponsor list and the managers' IDs, read again from Graph.
+ * Throws when the Graph fallback fails.
+ */
+async function resolveAuthorizedUserIds(
+  request: HttpRequest,
+  context: InvocationContext,
+  client: Client,
+  callerOid: string,
+  correlationId: string,
+  endpoint: TargetUserEndpoint
+): Promise<Set<string>> {
+  const rawToken = request.headers.get('x-presence-token') ?? '';
+  if (rawToken) {
+    const ids = verifyPresenceToken(rawToken, callerOid);
+    if (ids) return ids;
+    context.warn(`${endpoint}: presence token invalid or expired — falling back to Graph validation`, {
+      callerOid: redactGuid(callerOid),
+      correlationId,
+      hasSecret: !!process.env.PRESENCE_TOKEN_SECRET,
+    });
+  }
+
+  const sponsorResponse = await withTimeout(
+    client.api(`/users/${callerOid}/sponsors`).select('id').top(MAX_SPONSORS).get(),
+    getTimeoutMs('SPONSOR_LOOKUP_TIMEOUT_MS', DEFAULT_SPONSOR_LOOKUP_TIMEOUT_MS),
+    `sponsor ID lookup for ${endpoint} validation`
+  );
+  const sponsorIds = ((sponsorResponse?.value ?? []) as Array<{ id?: unknown }>)
+    .map(u => u.id)
+    .filter((id): id is string => typeof id === 'string' && isValidGuid(id))
+    .slice(0, MAX_SPONSORS);
+
+  // Include the managers' IDs so callers can ask about managers without a token.
+  const expandedIds = [...sponsorIds];
+  if (sponsorIds.length > 0) {
+    const batchReqs: IBatchRequest[] = sponsorIds.map((id, i) => ({
+      id: `m-${i}`, method: 'GET',
+      url: `/users/${id}?$select=id&$expand=manager($select=id)`,
+    }));
+    const batchRes = await executeBatch(
+      client, batchReqs,
+      getTimeoutMs('BATCH_TIMEOUT_MS', DEFAULT_BATCH_TIMEOUT_MS),
+      `manager ID batch for ${endpoint} validation`
+    );
+    for (let i = 0; i < sponsorIds.length; i++) {
+      const item = batchRes.get(`m-${i}`);
+      const mgr = item?.body?.manager as Record<string, unknown> | null | undefined;
+      if (mgr && typeof mgr.id === 'string' && isValidGuid(mgr.id)) {
+        expandedIds.push(mgr.id);
+      }
+    }
+  }
+  return new Set(expandedIds);
+}
+
+type TargetUserEndpoint = 'getPhoto' | 'getAddressMap';
+
+/** Reason codes per endpoint for a failed check and for a denied target user. */
+const TARGET_USER_REASON_CODES: Record<TargetUserEndpoint, { validationFailed: string; denied: string }> = {
+  getPhoto: { validationFailed: 'PHOTO_VALIDATION_FAILED', denied: 'PHOTO_ACCESS_DENIED' },
+  getAddressMap: { validationFailed: 'MAP_VALIDATION_FAILED', denied: 'MAP_ACCESS_DENIED' },
+};
+
+/**
+ * Lets an endpoint read data about `userId` with application permissions only
+ * when that user is one of the caller's sponsors or a sponsor's manager.
+ * Returns the Graph client to read with, or the 403/503 response. Fails closed:
+ * when the check itself fails, nothing is read.
+ */
+async function authorizeTargetUser(
+  request: HttpRequest,
+  context: InvocationContext,
+  correlationId: string,
+  callerOid: string,
+  userId: string,
+  endpoint: TargetUserEndpoint,
+  credential: TokenCredential
+): Promise<{ client: Client; response?: undefined } | { client?: undefined; response: HttpResponseInit }> {
+  const reasonCodes = TARGET_USER_REASON_CODES[endpoint];
+  const client = getGraphClient(credential);
+  let ids: Set<string>;
+  try {
+    ids = await resolveAuthorizedUserIds(request, context, client, callerOid, correlationId, endpoint);
+  } catch (err) {
+    context.warn(`${endpoint}: sponsor validation lookup failed — denying request`, err);
+    return {
+      response: jsonErrorResponse(
+        request, 503, correlationId,
+        'Failed to validate access.', reasonCodes.validationFailed,
+        'Unable to validate whether the requested user belongs to the caller\'s authorized sponsor set',
+        true
+      ),
+    };
+  }
+  if (!ids.has(userId)) {
+    context.warn(`${endpoint}: requested userId not in authorized set`, {
+      correlationId,
+      callerOid: redactGuid(callerOid),
+      userId: redactGuid(userId),
+    });
+    return {
+      response: jsonErrorResponse(
+        request, 403, correlationId,
+        'Forbidden', reasonCodes.denied,
+        'The requested user ID is not in the caller\'s authorized sponsor set', false
+      ),
+    };
+  }
+  return { client };
+}
+
+/**
  * HTTP GET - returns the sponsors of the calling user.
  *
  * Authentication is handled by EasyAuth (Azure App Service Authentication).
@@ -1187,57 +1364,15 @@ export async function getGuestSponsors(
 ): Promise<HttpResponseInit> {
   const correlationId = getCorrelationId(request);
 
-  // CORS preflight.
-  if (request.method === 'OPTIONS') {
-    return {
-      status: 204,
-      headers: { 'x-correlation-id': correlationId, ...corsHeaders(request) },
-    };
-  }
-
-  // Method guard: only GET is supported. Reject early with 405 to avoid exposing
-  // internal logic to method-probing or accidental non-GET calls.
-  if (request.method !== 'GET') {
-    return {
-      status: 405,
-      body: JSON.stringify({ error: 'Method Not Allowed' }),
-      headers: {
-        'Content-Type': 'application/json',
-        Allow: 'GET, OPTIONS',
-        'x-correlation-id': correlationId,
-        ...corsHeaders(request),
-      },
-    };
-  }
+  const methodResponse = answerNonGet(request, correlationId);
+  if (methodResponse) return methodResponse;
 
   const authorization = authorizeRequest(request, context, correlationId, 'getGuestSponsors');
   if (authorization.response) return authorization.response;
   const { callerOid } = authorization;
 
-  const rateLimitConfig = getRateLimitConfig();
-  if (rateLimitConfig.enabled) {
-    const rateLimitResult = checkRateLimit(
-      getRateLimitKey('getGuestSponsors', callerOid),
-      rateLimitConfig.maxRequests,
-      rateLimitConfig.windowMs
-    );
-    if (!rateLimitResult.allowed) {
-      const response = jsonErrorResponse(
-        request,
-        429,
-        correlationId,
-        'Too Many Requests',
-        'AUTH_RATE_LIMITED',
-        'Request rate limit exceeded. Retry after the provided delay.',
-        true
-      );
-      response.headers = {
-        ...(response.headers ?? {}),
-        'Retry-After': String(rateLimitResult.retryAfterSeconds ?? 60),
-      };
-      return response;
-    }
-  }
+  const rateLimitResponse = rateLimitCaller(request, correlationId, 'getGuestSponsors', callerOid);
+  if (rateLimitResponse) return rateLimitResponse;
 
   // Version compatibility check.
   //
@@ -1361,13 +1496,7 @@ export async function getGuestSponsors(
     const credential = getAppCredential();
     permissionSnapshot = await detectOptionalPermissions(credential, context);
     const { hasMailboxSettings, hasPresenceReadAll, hasTeamMemberReadAll } = permissionSnapshot;
-    const authProvider = new TokenCredentialAuthenticationProvider(credential, {
-      scopes: ['https://graph.microsoft.com/.default'],
-    });
-    // Let the Graph SDK create its default middleware pipeline from authProvider
-    // (includes auth + default handlers). Passing middleware[0] was invalid and
-    // caused runtime failures: "Cannot read properties of undefined (reading 'execute')".
-    const client = Client.initWithMiddleware({ authProvider });
+    const client = getGraphClient(credential);
     let response: Record<string, unknown> | undefined;
     try {
       response = await withTimeout(
@@ -1878,26 +2007,8 @@ export async function getPresence(
 ): Promise<HttpResponseInit> {
   const correlationId = getCorrelationId(request);
 
-  // CORS preflight.
-  if (request.method === 'OPTIONS') {
-    return {
-      status: 204,
-      headers: { 'x-correlation-id': correlationId, ...corsHeaders(request) },
-    };
-  }
-
-  if (request.method !== 'GET') {
-    return {
-      status: 405,
-      body: JSON.stringify({ error: 'Method Not Allowed' }),
-      headers: {
-        'Content-Type': 'application/json',
-        Allow: 'GET, OPTIONS',
-        'x-correlation-id': correlationId,
-        ...corsHeaders(request),
-      },
-    };
-  }
+  const methodResponse = answerNonGet(request, correlationId);
+  if (methodResponse) return methodResponse;
 
   // Parse and validate the 'ids' query parameter.
   const rawIds = request.query.get('ids') ?? '';
@@ -1923,30 +2034,8 @@ export async function getPresence(
   if (authorization.response) return authorization.response;
   const { callerOid } = authorization;
 
-  const rateLimitConfig = getRateLimitConfig();
-  if (rateLimitConfig.enabled) {
-    const rateLimitResult = checkRateLimit(
-      getRateLimitKey('getPresence', callerOid),
-      rateLimitConfig.maxRequests,
-      rateLimitConfig.windowMs
-    );
-    if (!rateLimitResult.allowed) {
-      const response = jsonErrorResponse(
-        request,
-        429,
-        correlationId,
-        'Too Many Requests',
-        'AUTH_RATE_LIMITED',
-        'Request rate limit exceeded. Retry after the provided delay.',
-        true
-      );
-      response.headers = {
-        ...(response.headers ?? {}),
-        'Retry-After': String(rateLimitResult.retryAfterSeconds ?? 60),
-      };
-      return response;
-    }
-  }
+  const rateLimitResponse = rateLimitCaller(request, correlationId, 'getPresence', callerOid);
+  if (rateLimitResponse) return rateLimitResponse;
 
   // Mock mode — return demo presence without Graph credentials.
   if (isLocalDevelopmentHost() && isTrue(process.env.MOCK_MODE)) {
@@ -1977,10 +2066,7 @@ export async function getPresence(
       return jsonResponse({ presences: [] }, 200, request, correlationId);
     }
 
-    const authProvider = new TokenCredentialAuthenticationProvider(credential, {
-      scopes: ['https://graph.microsoft.com/.default'],
-    });
-    const client = Client.initWithMiddleware({ authProvider });
+    const client = getGraphClient(credential);
 
     // Validate which IDs this caller is allowed to query presence for.
     //
@@ -2150,147 +2236,6 @@ app.http('ping', {
 });
 
 /**
- * HTTP GET - returns the latest published GitHub release version cached in memory.
- *
- * The timer trigger in `checkGitHubRelease` fetches the GitHub Releases API once
- * every six hours (and on every cold start) and stores the result in module-level
- * in-memory state (`releaseState.ts`).  This endpoint exposes that cached state so
- * the SPFx web part can learn about new releases without ever calling GitHub
- * directly from the browser.  Multiple simultaneous clients therefore share a
- * single outbound GitHub request per six-hour window.
- *
- * Response body (JSON):
- *   latestVersion  - semver string of the latest GitHub release (no leading "v"),
- *                    or null when the timer has not yet completed its first run.
- *   url            - HTML URL of the GitHub release page, or null.
- *   functionVersion - the currently deployed function version.
- *
- * No caller-identity or Graph work is performed here.  EasyAuth gates access
- * at the infrastructure level (same as /api/ping).
- */
-/**
- * Answers a CORS preflight with 204 and any method other than GET with 405.
- * Returns undefined for a GET, which the endpoint then handles.
- */
-function answerNonGet(request: HttpRequest, correlationId: string): HttpResponseInit | undefined {
-  if (request.method === 'OPTIONS') {
-    return { status: 204, headers: { 'x-correlation-id': correlationId, ...corsHeaders(request) } };
-  }
-  if (request.method === 'GET') return undefined;
-  return {
-    status: 405,
-    body: JSON.stringify({ error: 'Method Not Allowed' }),
-    headers: {
-      'Content-Type': 'application/json',
-      Allow: 'GET, OPTIONS',
-      'x-correlation-id': correlationId,
-      ...corsHeaders(request),
-    },
-  };
-}
-
-/**
- * Applies the optional per-caller rate limit (RATE_LIMIT_ENABLED) to an
- * endpoint. Returns the 429 response, or undefined when the call may proceed.
- */
-function rateLimitCaller(
-  request: HttpRequest,
-  correlationId: string,
-  endpoint: RateLimitEndpoint,
-  callerOid: string
-): HttpResponseInit | undefined {
-  const rateLimitConfig = getRateLimitConfig();
-  if (!rateLimitConfig.enabled) return undefined;
-  const rateLimitResult = checkRateLimit(
-    getRateLimitKey(endpoint, callerOid),
-    rateLimitConfig.maxRequests,
-    rateLimitConfig.windowMs
-  );
-  if (rateLimitResult.allowed) return undefined;
-  const response = jsonErrorResponse(
-    request, 429, correlationId,
-    'Too Many Requests', 'AUTH_RATE_LIMITED',
-    'Request rate limit exceeded. Retry after the provided delay.', true
-  );
-  response.headers = { ...(response.headers ?? {}), 'Retry-After': String(rateLimitResult.retryAfterSeconds ?? 60) };
-  return response;
-}
-
-/**
- * The users a caller may ask about by ID: their sponsors and those sponsors'
- * managers.
- *
- * Fast path: the HMAC-signed X-Presence-Token issued by getGuestSponsors.
- * Fallback: the sponsor list and the managers' IDs, read again from Graph.
- * Fails closed with 503 when neither works, so nothing is fetched with
- * application permissions for a user the caller may not see.
- */
-async function resolveAuthorizedUserIds(
-  request: HttpRequest,
-  context: InvocationContext,
-  client: Client,
-  callerOid: string,
-  correlationId: string,
-  endpoint: 'getPhoto' | 'getAddressMap',
-  failureReasonCode: string
-): Promise<{ ids: Set<string>; response?: undefined } | { ids?: undefined; response: HttpResponseInit }> {
-  const rawToken = request.headers.get('x-presence-token') ?? '';
-  if (rawToken) {
-    const ids = verifyPresenceToken(rawToken, callerOid);
-    if (ids) return { ids };
-    context.warn(`${endpoint}: presence token invalid or expired — falling back to Graph validation`, {
-      callerOid: redactGuid(callerOid),
-      correlationId,
-      hasSecret: !!process.env.PRESENCE_TOKEN_SECRET,
-    });
-  }
-
-  try {
-    const sponsorResponse = await withTimeout(
-      client.api(`/users/${callerOid}/sponsors`).select('id').top(MAX_SPONSORS).get(),
-      getTimeoutMs('SPONSOR_LOOKUP_TIMEOUT_MS', DEFAULT_SPONSOR_LOOKUP_TIMEOUT_MS),
-      `sponsor ID lookup for ${endpoint} validation`
-    );
-    const sponsorIds = ((sponsorResponse?.value ?? []) as Array<{ id?: unknown }>)
-      .map(u => u.id)
-      .filter((id): id is string => typeof id === 'string' && isValidGuid(id))
-      .slice(0, MAX_SPONSORS);
-
-    // Include the managers' IDs so callers can ask about managers without a token.
-    const expandedIds = [...sponsorIds];
-    if (sponsorIds.length > 0) {
-      const batchReqs: IBatchRequest[] = sponsorIds.map((id, i) => ({
-        id: `m-${i}`, method: 'GET',
-        url: `/users/${id}?$select=id&$expand=manager($select=id)`,
-      }));
-      const batchRes = await executeBatch(
-        client, batchReqs,
-        getTimeoutMs('BATCH_TIMEOUT_MS', DEFAULT_BATCH_TIMEOUT_MS),
-        `manager ID batch for ${endpoint} validation`
-      );
-      for (let i = 0; i < sponsorIds.length; i++) {
-        const item = batchRes.get(`m-${i}`);
-        const mgr = item?.body?.manager as Record<string, unknown> | null | undefined;
-        if (mgr && typeof mgr.id === 'string' && isValidGuid(mgr.id)) {
-          expandedIds.push(mgr.id);
-        }
-      }
-    }
-    return { ids: new Set(expandedIds) };
-  } catch (err) {
-    context.warn(`${endpoint}: sponsor validation lookup failed — denying request`, err);
-    return {
-      response: jsonErrorResponse(
-        request, 503, correlationId,
-        'Failed to validate access.', failureReasonCode,
-        'Unable to validate whether the requested user belongs to the caller\'s authorized sponsor set',
-        true
-      ),
-    };
-  }
-}
-
-/**
  * HTTP GET - returns the profile photo of a sponsor or their manager, proxied via
  * the function's Managed Identity (User.Read.All).
  *
@@ -2337,28 +2282,11 @@ export async function getPhoto(
   if (rateLimitResponse) return rateLimitResponse;
 
   const credential = getAppCredential();
-  const authProvider = new TokenCredentialAuthenticationProvider(credential, {
-    scopes: ['https://graph.microsoft.com/.default'],
-  });
-  const client = Client.initWithMiddleware({ authProvider });
-
-  const authorized = await resolveAuthorizedUserIds(
-    request, context, client, callerOid, correlationId, 'getPhoto', 'PHOTO_VALIDATION_FAILED'
+  const authorized = await authorizeTargetUser(
+    request, context, correlationId, callerOid, userId, 'getPhoto', credential
   );
   if (authorized.response) return authorized.response;
-
-  if (!authorized.ids.has(userId)) {
-    context.warn('getPhoto: requested userId not in authorized set', {
-      correlationId,
-      callerOid: redactGuid(callerOid),
-      userId: redactGuid(userId),
-    });
-    return jsonErrorResponse(
-      request, 403, correlationId,
-      'Forbidden', 'PHOTO_ACCESS_DENIED',
-      'The requested user ID is not in the caller\'s authorized photo set', false
-    );
-  }
+  const { client } = authorized;
 
   try {
     const buffer = await withTimeout(
@@ -2489,28 +2417,11 @@ export async function getAddressMap(
   }
 
   const credential = getAppCredential();
-  const authProvider = new TokenCredentialAuthenticationProvider(credential, {
-    scopes: ['https://graph.microsoft.com/.default'],
-  });
-  const client = Client.initWithMiddleware({ authProvider });
-
-  const authorized = await resolveAuthorizedUserIds(
-    request, context, client, callerOid, correlationId, 'getAddressMap', 'MAP_VALIDATION_FAILED'
+  const authorized = await authorizeTargetUser(
+    request, context, correlationId, callerOid, userId, 'getAddressMap', credential
   );
   if (authorized.response) return authorized.response;
-
-  if (!authorized.ids.has(userId)) {
-    context.warn('getAddressMap: requested userId not in authorized set', {
-      correlationId,
-      callerOid: redactGuid(callerOid),
-      userId: redactGuid(userId),
-    });
-    return jsonErrorResponse(
-      request, 403, correlationId,
-      'Forbidden', 'MAP_ACCESS_DENIED',
-      'The requested user ID is not in the caller\'s authorized sponsor set', false
-    );
-  }
+  const { client } = authorized;
 
   let user: Record<string, unknown> | undefined;
   try {
@@ -2538,12 +2449,13 @@ export async function getAddressMap(
     );
   }
 
-  let mapUrl: string | null;
+  const timeoutMs = getTimeoutMs('MAPS_TIMEOUT_MS', DEFAULT_MAPS_TIMEOUT_MS);
+  let image: Buffer | null;
   try {
-    mapUrl = await getCachedAddressMap(query, q => renderAddressMap(q, credential, mapsClientId));
+    image = await getCachedAddressMap(query, q => renderAddressMap(q, credential, mapsClientId, timeoutMs));
   } catch (error) {
     // The address itself stays out of the log: it is personal data.
-    const timedOut = (error as Error).name === 'TimeoutError';
+    const timedOut = error instanceof AzureMapsError && error.timedOut;
     context.warn('getAddressMap: Azure Maps call failed', {
       userId: redactGuid(userId),
       correlationId,
@@ -2557,7 +2469,7 @@ export async function getAddressMap(
     );
   }
 
-  if (!mapUrl) {
+  if (!image) {
     return jsonErrorResponse(
       request, 404, correlationId,
       'Not Found', 'MAP_NO_MATCH',
@@ -2565,7 +2477,7 @@ export async function getAddressMap(
     );
   }
 
-  const response = jsonResponse({ mapUrl }, 200, request, correlationId);
+  const response = jsonResponse({ mapUrl: arrayBufferToDataUrl(image, 'image/png') }, 200, request, correlationId);
   response.headers = {
     ...(response.headers ?? {}),
     'Cache-Control': `private, max-age=${ADDRESS_MAP_BROWSER_CACHE_SECONDS}`,
@@ -2597,6 +2509,25 @@ app.http('getAddressMap', {
   handler: safeGetAddressMap,
 });
 
+/**
+ * HTTP GET - returns the latest published GitHub release version cached in memory.
+ *
+ * The timer trigger in `checkGitHubRelease` fetches the GitHub Releases API once
+ * every six hours (and on every cold start) and stores the result in module-level
+ * in-memory state (`releaseState.ts`).  This endpoint exposes that cached state so
+ * the SPFx web part can learn about new releases without ever calling GitHub
+ * directly from the browser.  Multiple simultaneous clients therefore share a
+ * single outbound GitHub request per six-hour window.
+ *
+ * Response body (JSON):
+ *   latestVersion  - semver string of the latest GitHub release (no leading "v"),
+ *                    or null when the timer has not yet completed its first run.
+ *   url            - HTML URL of the GitHub release page, or null.
+ *   functionVersion - the currently deployed function version.
+ *
+ * No caller-identity or Graph work is performed here.  EasyAuth gates access
+ * at the infrastructure level (same as /api/ping).
+ */
 app.http('getLatestRelease', {
   methods: ['GET', 'OPTIONS'],
   authLevel: 'anonymous', // Authentication is enforced by EasyAuth, not the function key.

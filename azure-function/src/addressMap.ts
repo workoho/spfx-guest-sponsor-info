@@ -31,7 +31,6 @@ const MAP_WIDTH = 560;
 const MAP_HEIGHT = 260;
 const MAP_ZOOM = 14;
 
-const MAPS_TIMEOUT_MS = 5000;
 const MAX_IMAGE_BYTES = 1024 * 1024;
 
 /** Address components the web part may show, in query order. */
@@ -145,7 +144,7 @@ export function pickMapPosition(payload: unknown): { lon: number; lat: number } 
 
 /** An Azure Maps call that failed for a reason other than "no usable match". */
 export class AzureMapsError extends Error {
-  constructor(message: string, readonly status?: number) {
+  constructor(message: string, readonly status?: number, readonly timedOut = false) {
     super(message);
     this.name = 'AzureMapsError';
   }
@@ -160,30 +159,42 @@ async function mapsHeaders(credential: TokenCredential, mapsClientId: string): P
   };
 }
 
+/** GET against Azure Maps; a non-2xx status or a timeout becomes AzureMapsError. */
+async function mapsGet(url: URL, headers: Record<string, string>, accept: string, timeoutMs: number, step: string): Promise<Response> {
+  let response: Response;
+  try {
+    response = await fetch(url, { headers: { ...headers, Accept: accept }, signal: AbortSignal.timeout(timeoutMs) });
+  } catch (error) {
+    if ((error as Error).name === 'TimeoutError') {
+      throw new AzureMapsError(`Azure Maps ${step} timed out`, undefined, true);
+    }
+    throw error;
+  }
+  if (!response.ok) {
+    throw new AzureMapsError(`Azure Maps ${step} failed: ${response.status}`, response.status);
+  }
+  return response;
+}
+
 /**
  * Geocodes the query and renders the static map around the match.
  *
- * Returns the PNG as a data URL, or null when Azure Maps has no match precise
- * enough to show. Throws AzureMapsError when Azure Maps rejects or fails.
+ * Returns the PNG bytes, or null when Azure Maps has no match precise enough
+ * to show. Throws AzureMapsError when Azure Maps rejects, fails or times out.
  */
 export async function renderAddressMap(
   query: string,
   credential: TokenCredential,
-  mapsClientId: string
-): Promise<string | null> {
+  mapsClientId: string,
+  timeoutMs: number
+): Promise<Buffer | null> {
   const headers = await mapsHeaders(credential, mapsClientId);
 
   const geocodeUrl = new URL('/geocode', AZURE_MAPS_ENDPOINT);
   geocodeUrl.searchParams.set('api-version', GEOCODE_API_VERSION);
   geocodeUrl.searchParams.set('query', query);
   geocodeUrl.searchParams.set('top', '1');
-  const geocodeResponse = await fetch(geocodeUrl, {
-    headers: { ...headers, Accept: 'application/json' },
-    signal: AbortSignal.timeout(MAPS_TIMEOUT_MS),
-  });
-  if (!geocodeResponse.ok) {
-    throw new AzureMapsError(`Azure Maps geocoding failed: ${geocodeResponse.status}`, geocodeResponse.status);
-  }
+  const geocodeResponse = await mapsGet(geocodeUrl, headers, 'application/json', timeoutMs, 'geocoding');
   const position = pickMapPosition(await geocodeResponse.json());
   if (!position) return null;
 
@@ -195,13 +206,7 @@ export async function renderAddressMap(
   mapUrl.searchParams.set('width', String(MAP_WIDTH));
   mapUrl.searchParams.set('height', String(MAP_HEIGHT));
   mapUrl.searchParams.set('pins', `default||${position.lon} ${position.lat}`);
-  const imageResponse = await fetch(mapUrl, {
-    headers: { ...headers, Accept: 'image/png' },
-    signal: AbortSignal.timeout(MAPS_TIMEOUT_MS),
-  });
-  if (!imageResponse.ok) {
-    throw new AzureMapsError(`Azure Maps static image failed: ${imageResponse.status}`, imageResponse.status);
-  }
+  const imageResponse = await mapsGet(mapUrl, headers, 'image/png', timeoutMs, 'static image');
   const contentType = imageResponse.headers.get('content-type') ?? '';
   if (!contentType.startsWith('image/png')) {
     throw new AzureMapsError(`Azure Maps static image has unexpected type: ${contentType}`);
@@ -210,26 +215,35 @@ export async function renderAddressMap(
   if (image.length === 0 || image.length > MAX_IMAGE_BYTES) {
     throw new AzureMapsError(`Azure Maps static image has unexpected size: ${image.length}`);
   }
-  return `data:image/png;base64,${image.toString('base64')}`;
+  return image;
 }
 
 /**
  * Per-worker cache of rendered maps, keyed by the geocoding query, so the same
  * office address costs one geocoding and one render transaction per worker
  * and day instead of one per card view. "No usable match" is cached too, for
- * a shorter time; failures are not cached.
+ * a shorter time; failures are not cached. Bounded by entries and by bytes.
  */
 const HIT_TTL_MS = 24 * 60 * 60 * 1000;
 const MISS_TTL_MS = 60 * 60 * 1000;
 const MAX_CACHE_ENTRIES = 200;
+const MAX_CACHE_BYTES = 32 * 1024 * 1024;
 
-interface ICacheEntry { mapUrl: string | null; expiresAt: number }
+interface ICacheEntry { image: Buffer | null; expiresAt: number }
 
 const mapCache = new Map<string, ICacheEntry>();
-const inFlight = new Map<string, Promise<string | null>>();
+const inFlight = new Map<string, Promise<Buffer | null>>();
+let cachedBytes = 0;
 
 function cacheKey(query: string): string {
   return query.toLowerCase();
+}
+
+function evict(key: string): void {
+  const entry = mapCache.get(key);
+  if (!entry) return;
+  cachedBytes -= entry.image?.length ?? 0;
+  mapCache.delete(key);
 }
 
 /**
@@ -238,31 +252,33 @@ function cacheKey(query: string): string {
  */
 export async function getCachedAddressMap(
   query: string,
-  render: (query: string) => Promise<string | null>,
+  render: (query: string) => Promise<Buffer | null>,
   now: () => number = Date.now
-): Promise<string | null> {
+): Promise<Buffer | null> {
   const key = cacheKey(query);
   const cached = mapCache.get(key);
   if (cached && cached.expiresAt > now()) {
     // Re-insert so the Map's insertion order doubles as LRU order.
     mapCache.delete(key);
     mapCache.set(key, cached);
-    return cached.mapUrl;
+    return cached.image;
   }
-  if (cached) mapCache.delete(key);
+  evict(key);
 
   const pending = inFlight.get(key);
   if (pending) return pending;
 
   const promise = render(query)
-    .then(mapUrl => {
-      mapCache.set(key, { mapUrl, expiresAt: now() + (mapUrl ? HIT_TTL_MS : MISS_TTL_MS) });
-      while (mapCache.size > MAX_CACHE_ENTRIES) {
+    .then(image => {
+      evict(key);
+      mapCache.set(key, { image, expiresAt: now() + (image ? HIT_TTL_MS : MISS_TTL_MS) });
+      cachedBytes += image?.length ?? 0;
+      while (mapCache.size > MAX_CACHE_ENTRIES || cachedBytes > MAX_CACHE_BYTES) {
         const oldest = mapCache.keys().next().value;
         if (oldest === undefined) break;
-        mapCache.delete(oldest);
+        evict(oldest);
       }
-      return mapUrl;
+      return image;
     })
     .finally(() => inFlight.delete(key));
   inFlight.set(key, promise);

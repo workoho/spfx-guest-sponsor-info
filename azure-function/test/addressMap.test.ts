@@ -345,4 +345,14 @@ describe('getAddressMap', () => {
 
     expect(response.status).toBe(502);
   });
+
+  it('answers 504 when Azure Maps does not answer in time', async () => {
+    fetchMock.mockRejectedValueOnce(new DOMException('The operation timed out.', 'TimeoutError'));
+    const call = await loadEndpoint();
+
+    const response = await call(`?userId=${SPONSOR_OID}&fields=city`);
+
+    expect(response.status).toBe(504);
+    expect(bodyOf(response).reasonCode).toBe('MAPS_TIMEOUT');
+  });
 });
