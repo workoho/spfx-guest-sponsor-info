@@ -9,6 +9,9 @@ import { Client, GraphError, ResponseType } from '@microsoft/microsoft-graph-cli
 import { TokenCredentialAuthenticationProvider } from '@microsoft/microsoft-graph-client/authProviders/azureTokenCredentials';
 import packageJson from '../package.json';
 import { isNewerVersion, latestGitHubVersion, latestGitHubReleaseUrl } from './releaseState.js';
+// Shared with the Bicep templates (EasyAuth allowedApplications and the API's
+// pre-authorized client), so both sides allow the same client app.
+import sharePointWebClient from '../infra/modules/sharepoint-web-client.json';
 
 /** Version string exposed in every response via X-Api-Version and used for client/server mismatch detection. */
 const FUNCTION_VERSION: string = packageJson.version;
@@ -808,9 +811,8 @@ function validateClientAuthorization(
   // application that acquired the token. For SPFx web parts the calling app is
   // always the Microsoft-managed "SharePoint Online Web Client Extensibility"
   // multi-tenant app — its App ID is globally fixed and identical in every
-  // Entra tenant.  No env-var is needed; the constant is the authoritative value.
+  // Entra tenant, so it is a constant and not a setting.
   // Source: https://www.eliostruyf.com/fix-admin-consent-sp-token-retrieval-flows-spfx/
-  const allowedClientAppId = '08e18876-6177-487e-b8b5-cf950c1e598c';
   const appid = getPrincipalClaim(principal, [
     'appid',
     'azp',
@@ -823,7 +825,7 @@ function validateClientAuthorization(
       reason: 'Principal missing appid/azp (calling application) claim',
     };
   }
-  if (appid !== allowedClientAppId) {
+  if (appid !== sharePointWebClient.appId) {
     return {
       authorized: false,
       reasonCode: 'AUTH_APPID_MISMATCH',

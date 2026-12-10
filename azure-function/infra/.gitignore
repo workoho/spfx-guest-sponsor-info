@@ -1,9 +1,11 @@
 # ARM template JSON outputs compiled from Bicep by the VS Code Bicep extension
 # or `az bicep build`. azd uses `provider: bicep` and compiles at runtime;
 # these files are redundant build artifacts.
-# Exceptions: bicepconfig.json, main.parameters.json and version.json (template
-# release version, stamped by scripts/set-version.sh) are intentionally tracked.
+# Exceptions: bicepconfig.json, main.parameters.json, version.json (template
+# release version, stamped by scripts/set-version.sh) and
+# modules/sharepoint-web-client.json (loaded by the templates) are tracked.
 *.json
 !bicepconfig.json
 !main.parameters.json
 !version.json
+!modules/sharepoint-web-client.json

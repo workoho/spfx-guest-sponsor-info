@@ -58,8 +58,10 @@ var appServicePlanName = '${functionAppName}-plan'
 var monitoringEnabled = !empty(appInsightsName)
 // Microsoft-managed "SharePoint Online Web Client Extensibility" app. SPFx
 // AadHttpClient acquires its tokens through this app in every tenant, so it is
-// the only client application EasyAuth accepts (azp/appid claim).
-var sharePointWebClientExtensibilityAppId = '08e18876-6177-487e-b8b5-cf950c1e598c'
+// the only client application EasyAuth accepts (azp/appid claim). The ID lives
+// in sharepoint-web-client.json, which entra-auth.bicep and the Function's own
+// azp/appid check (src/getGuestSponsors.ts) read as well.
+var sharePointWebClientExtensibilityAppId = loadJsonContent('sharepoint-web-client.json').appId
 var deploymentContainerName = 'app-package'
 // Storage account names: lowercase, no hyphens, max 24 chars.
 var rawStorageAccountName = toLower(replace(functionAppName, '-', ''))
