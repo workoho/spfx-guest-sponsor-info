@@ -6,10 +6,12 @@
  * behaviour (status, reasonCode, whether Microsoft Graph is reached, which
  * credential is built) and not the shape of the helpers behind it.
  *
- * All identifiers are made-up test GUIDs. The SharePoint Online Web Client
- * Extensibility app ID is Microsoft's public, tenant-independent value.
+ * All identifiers are made-up test GUIDs, except the SharePoint Online Web
+ * Client Extensibility app ID: Microsoft's public, tenant-independent value,
+ * read from the file the Function and the Bicep templates share.
  */
 import type { HttpResponseInit } from '@azure/functions';
+import sharePointWebClient from '../infra/modules/sharepoint-web-client.json';
 
 jest.mock('@azure/functions', () => {
   const actual = jest.requireActual('@azure/functions');
@@ -63,7 +65,6 @@ const API_CLIENT_ID = '22222222-2222-4222-8222-222222222222';
 const CALLER_OID = '33333333-3333-4333-8333-333333333333';
 const SPONSOR_OID = '44444444-4444-4444-8444-444444444444';
 const OTHER_APP_ID = '55555555-5555-4555-8555-555555555555';
-const SPFX_CLIENT_APP_ID = '08e18876-6177-487e-b8b5-cf950c1e598c';
 
 /** Environment variables these tests control; everything else is left alone. */
 const CONTROLLED_ENV = [
@@ -90,7 +91,7 @@ interface IClaim { typ: string; val: string }
 const VALID_CLAIMS: IClaim[] = [
   { typ: 'tid', val: TENANT_ID },
   { typ: 'aud', val: API_CLIENT_ID },
-  { typ: 'azp', val: SPFX_CLIENT_APP_ID },
+  { typ: 'azp', val: sharePointWebClient.appId },
 ];
 
 function withClaim(typ: string, val: string | undefined): IClaim[] {
@@ -189,11 +190,11 @@ describe.each(ENDPOINTS.map(e => e.name))('%s authorization', endpoint => {
     });
 
     it.each([
-      ['appid (v1 token)', [...withClaim('azp', undefined), { typ: 'appid', val: SPFX_CLIENT_APP_ID }]],
+      ['appid (v1 token)', [...withClaim('azp', undefined), { typ: 'appid', val: sharePointWebClient.appId }]],
       ['URI claim types', [
         { typ: 'http://schemas.microsoft.com/identity/claims/tenantid', val: TENANT_ID },
         { typ: 'aud', val: API_CLIENT_ID },
-        { typ: 'http://schemas.microsoft.com/identity/claims/appid', val: SPFX_CLIENT_APP_ID },
+        { typ: 'http://schemas.microsoft.com/identity/claims/appid', val: sharePointWebClient.appId },
       ]],
     ])('accepts claims given as %s', async (_label, claims) => {
       const harness = await loadHarness();
