@@ -31,3 +31,26 @@ shellcheck = "0.11.0"
 shfmt = "3.15.0"
 # GitHub Actions workflows (npm run lint:actions).
 actionlint = "1.7.12"
+
+# What Renovate would raise, without a pull request. Renovate's own engines
+# name a Node the repository does not pin, so the task brings its own: mise
+# installs task tools on the task's first run, never with `mise install`, and
+# Renovate raises them like any other pin. The package rule in
+# .github/renovate.json5 holds the task's Node where Renovate's engines do.
+# The GitHub token goes through the environment, never argv.
+[tasks.renovate-dry-run]
+description = "What Renovate would raise, without a pull request"
+# @yarnpkg/libzip 3.2.2, a Renovate dependency, was published by hand without
+# the provenance 3.2.0 and 3.2.1 carried, so aube's no-downgrade trust policy
+# refuses it. Accepted for that one version on 2026-10-14; every other
+# downgrade still fails.
+tools = { node = "24.24.0", "npm:renovate" = { version = "44.193.1", trust_policy_excludes = ["@yarnpkg/libzip@3.2.2"] } }
+shell = "bash -c"
+run = '''
+token="${RENOVATE_GITHUB_COM_TOKEN:-$(gh auth token 2>/dev/null)}"
+if [ -z "$token" ]; then
+  echo "renovate-dry-run: no GitHub token; run gh auth login, or set RENOVATE_GITHUB_COM_TOKEN" >&2
+  exit 1
+fi
+RENOVATE_GITHUB_COM_TOKEN="$token" renovate --platform=local --dry-run=lookup
+'''

@@ -1,5 +1,9 @@
 {
   "files": {
+    ".github/renovate.json5": {
+      "blob": "b9ac1e9ec0169a7aaa1ada2aff27ebf0f4b0cbae",
+      "template": "plugins/wkho-code/skills/repo-setup/assets/renovate.json5"
+    },
     "scripts/decisions.py": {
       "blob": "65d1ff23c2fc6427a1a240f4aa6991be4769f43f",
       "template": "plugins/wkho-code/skills/decision-records/scripts/decisions.py"

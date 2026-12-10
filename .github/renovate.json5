@@ -1,0 +1,312 @@
+// Renovate reads this file here the same as renovate.json at the root; json5 is
+// the form that lets the reasoning sit next to the setting. Copied from the
+// repo-setup template (.repo-setup-templates-lock.json); the rules for this
+// repository's SPFx web part and Azure Function are the last package rules.
+//
+// Renovate does nothing until its GitHub App is installed on the organization,
+// and it fails silently when it is not. Check the App first.
+{
+  $schema: 'https://docs.renovatebot.com/renovate-schema.json',
+
+  extends: [
+    'config:best-practices',
+    // A tool the chain runs is pinned in mise.toml, which the mise manager
+    // reads, and the mise binary in mise-action's `version` input, which the
+    // github-actions manager reads. A pin that belongs to no ecosystem — a
+    // release binary a step installs by version — takes the
+    // `customManagers:githubActionsVersions` preset and a `# renovate:`
+    // comment above its `<NAME>_VERSION:` env var. The one such pin here,
+    // SBOM_TOOL_VERSION in release.yml, stays manual: its SHA256 has to move
+    // with it, and no manager raises both.
+    // chore(deps), as the Dependabot history used.
+    ':semanticCommitTypeAll(chore)',
+  ],
+
+  // Batch the noise. Security updates keep their own path and ignore both of
+  // these: Renovate's `vulnerabilityAlerts` default clears them. That path
+  // needs GitHub's vulnerability alerts switched on for the repository.
+  // Cron, which Renovate recommends over its deprecated Later text syntax: hours
+  // 0 to 5 on the first of the month, UTC, the window 'before 6am on the first
+  // day of the month' named. The minutes field has to stay `*`. Checked with
+  // `renovate-config-validator --strict --no-global` from Renovate 44.132.2.
+  schedule: ['* 0-5 1 * *'],
+
+  // A compromised release is usually yanked within hours. Three days closes
+  // that window at no cost worth counting.
+  minimumReleaseAge: '3 days',
+
+  // Two parts of config:best-practices stay out. :configMigration opens a
+  // pull request whose rewrite may turn json5 into json and drop the comments
+  // this file is made of; a deprecated option is migrated by hand.
+  // :maintainLockFilesWeekly refreshes every lock file, and the npm preset
+  // exempts that refresh from minimumReleaseAge, so a transitive version
+  // published an hour earlier would arrive. A repository whose package manager
+  // enforces its own cooldown — pnpm's `minimumReleaseAge` — can take the
+  // second back, on the monthly schedule.
+  ignorePresets: [':configMigration', ':maintainLockFilesWeekly'],
+
+  // Every dependency is runtime or tooling, and the label on the pull request
+  // says which (`references/dependencies.md`). Runtime is the default: one
+  // pull request per dependency, not merged by a bot — Renovate's default,
+  // which only the scanner rules below turn on — and a major on the
+  // dependency dashboard, by the first package rule. The tooling rules carve
+  // their class out of that; a dependency no rule names lands on the strict
+  // side. `labels`, not `addLabels`: the first is replaced by the last
+  // matching rule, so a dependency carries exactly one class and a stack
+  // plugin's rules, which come after these, can take a runtime pinned in
+  // mise.toml out of tooling again.
+  labels: ['runtime'],
+
+  // Rebase only on a conflict: under a ruleset that requires an up-to-date
+  // branch, the default rebases every open pull request after each merge and
+  // reruns the chain on each. The rules that merge themselves keep
+  // `behind-base-branch`. Measurement: `references/dependencies.md`.
+  rebaseWhen: 'conflicted',
+
+  // Outside the monthly window Renovate pushes to no branch it has: the
+  // default keeps rebasing and refreshing them at any hour, and each push
+  // reruns the chain. The rebase box still works. Measurement:
+  // `references/dependencies.md`.
+  updateNotScheduled: false,
+
+  customManagers: [
+    {
+      // A version an action takes as an input — TruffleHog's image in the
+      // deep scan, a vendor action's tool version — which the github-actions
+      // manager does not read: it reads `uses:`, and `with: version` only for
+      // jdx/mise-action. A `# renovate: datasource=… depName=…` comment
+      // directly above the input names it, with `extractVersion=` where the
+      // release tag carries a prefix the input does not. TruffleHog's comes
+      // from the GitHub release the image is built from, not from GHCR, which
+      // gives Renovate no release timestamp, so minimumReleaseAge would hold
+      // the update forever. The match is anchored on the comment and never
+      // reaches the `uses:` line: a regex match is replaced as a whole with
+      // autoReplaceGlobalMatch, so a match spanning that line also rewrote its
+      // `# v3.97.9` comment, and the github-actions manager, which runs on the
+      // file afterwards, no longer found its own string and left the sha
+      // (Renovate 44.157.1 source, 2026-10-14).
+      customType: 'regex',
+      managerFilePatterns: ['/(^|/)(\\.github/workflows|workflow-templates)/[^/]+\\.ya?ml$/'],
+      matchStrings: ['# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)(?: extractVersion=(?<extractVersion>\\S+))?\\n\\s+[A-Za-z-]*[vV]ersion: (?<currentValue>\\S+)'],
+    },
+  ],
+
+  packageRules: [
+    {
+      // A runtime major waits on the dependency dashboard for a person. The
+      // tooling rules below switch this off again for their class.
+      matchUpdateTypes: ['major'],
+      dependencyDashboardApproval: true,
+    },
+    {
+      // Tooling by manager: what runs the chain, CI and the editor and never
+      // the application — every pin in mise.toml and the mise binary, the
+      // actions, the dev container's image and features, the pins the regex
+      // managers above read. One pull request a month under one group, so
+      // the chain moves as one and a red run is bisected there. A repository
+      // that extends a preset reading a tooling file through JSONata —
+      // `customManagers:biomeVersions` for biome.json's schema — adds
+      // `custom.jsonata` here, or that pin lands on the runtime side.
+      matchManagers: ['mise', 'github-actions', 'devcontainer', 'custom.regex'],
+      labels: ['tooling'],
+      groupName: 'tooling',
+      dependencyDashboardApproval: false,
+    },
+    {
+      // Tooling by depType, for the managers that also read the
+      // application's own dependencies: npm's devDependencies and
+      // packageManager, a mix dependency marked `only:` without `:prod`,
+      // pyproject's dependency-groups and build-system.requires. The names
+      // are the managers' own, read from a lookup dry run with
+      // LOG_LEVEL=debug (Renovate 44.157.1, 2026-10-14); an ecosystem not
+      // named here gets its names the same way. Not a Dockerfile's `stage`:
+      // the extractor marks whichever image it read last as `final`, a
+      // `COPY --from=` in the last stage included, so a build stage cannot
+      // be told from the base image and every image a Dockerfile names
+      // stays runtime (`dockerfile/extract.ts`, same version).
+      matchDepTypes: ['devDependencies', 'packageManager', 'dev', 'dependency-groups', 'build-system.requires'],
+      labels: ['tooling'],
+      groupName: 'tooling',
+      dependencyDashboardApproval: false,
+    },
+    {
+      // A Dockerfile the dev container builds from is tooling whatever its
+      // stages are called.
+      matchFileNames: ['.devcontainer/**'],
+      labels: ['tooling'],
+      groupName: 'tooling',
+      dependencyDashboardApproval: false,
+    },
+    {
+      // The secret and vulnerability scanners carry their detectors in the
+      // binary, so a new rule arrives only with a release: these skip the
+      // monthly window, keep the release age, and merge themselves once the
+      // bump's own CI run is green. A new rule that finds something in the
+      // history keeps that run red, and the open pull request is the notice
+      // a person triages, while every other pull request still runs the
+      // version that passed. Never `latest`: a scanner that moves by itself
+      // turns the gate red on a day nobody changed anything, and a
+      // compromised release would run on every push.
+      matchManagers: ['mise'],
+      matchDepNames: ['betterleaks', 'trivy'],
+      groupName: 'security scanners',
+      schedule: ['at any time'],
+      automerge: true,
+      rebaseWhen: 'behind-base-branch',
+    },
+    {
+      // The renovate-dry-run task in mise.toml carries the Node major
+      // Renovate's own engines name, which is not the repository's. Renovate
+      // reads task tools under this depType and raises them; this holds the
+      // task's Node where the engines are (Renovate 44.157.1 refuses Node 26,
+      // 2026-10-14). Move the bound when Renovate's engines move.
+      matchManagers: ['mise'],
+      matchDepTypes: ['task-renovate-dry-run-tools'],
+      matchPackageNames: ['node'],
+      allowedVersions: '<25',
+    },
+    {
+      // A pinned runner label, `runs-on: ubuntu-26.04`, is raised through the
+      // `github-runners` datasource, which has no release timestamp, so with
+      // `minimumReleaseAge` set the default `timestamp-required` holds every
+      // runner update pending and never opens the branch. GitHub operates the
+      // label itself, so the age buys nothing. Run on 2026-10-07 with Renovate
+      // 44.132.2 (`--platform=local --dry-run=lookup`, under Node 24.21.0 —
+      // that version refuses Node 26): `ubuntu-24.04` and `ubuntu-24.04-arm`
+      // were offered `26.04` and `26.04-arm`, pending without this rule and
+      // not with it. Checked with `renovate-config-validator --strict
+      // --no-global` from the same version.
+      // Its own pull request rather than the tooling group: a job compared
+      // against a stored baseline re-measures it in the same change
+      // (`ci-cost.md`, *The runner*).
+      matchDatasources: ['github-runners'],
+      minimumReleaseAgeBehaviour: 'timestamp-optional',
+      groupName: 'GitHub runner',
+    },
+    {
+      // The action digest and the image it runs move in one pull request,
+      // outside the monthly window and merged on green, for the reason the
+      // scanner rule gives — with one difference: no pull request runs the
+      // weekly scan, so green means the chain passed, and a new version
+      // shows what it finds in its next scheduled run.
+      matchPackageNames: ['trufflesecurity/trufflehog'],
+      groupName: 'TruffleHog',
+      schedule: ['at any time'],
+      automerge: true,
+      rebaseWhen: 'behind-base-branch',
+    },
+    {
+      // The organization's own packages arrive when they are released: for a
+      // release our own pipeline published, the monthly window and the release
+      // age only delay the consumer it was for. Adjust the scope where the
+      // packages are published under another. `0 days` counts as unset
+      // (Renovate 42.19.5 on), and in a package rule that unset replaces the
+      // top-level three days instead of inheriting them. Run on 2026-10-04
+      // with Renovate 44.132.2 (`--platform=local --dry-run=lookup`): the
+      // rule's value resolved to `null`, a package it matched was offered at a
+      // version released the day before, and the same package without the rule
+      // stayed held. Not run against GitHub Packages, which needs a token.
+      // Checked with `renovate-config-validator --strict --no-global` from the
+      // same version.
+      matchPackageNames: ['@workoho/*'],
+      schedule: ['* * * * *'],
+      minimumReleaseAge: '0 days',
+    },
+
+    // This repository's own rules: the holds of .github/dependabot.yml,
+    // and the ones the files Dependabot never read need — .nvmrc, engines,
+    // a workflow's node-version and ruby-version, mise.toml.
+    {
+      // Coupled to SPFx 1.23 and moved by hand in the SPFx upgrade (#149),
+      // never by a bot.
+      matchFileNames: ['package.json'],
+      matchPackageNames: [
+        // The SPFx suite is one tightly coupled release.
+        '@microsoft/sp-*',
+        '@microsoft/spfx-*',
+        '@microsoft/eslint-*',
+        // Coupled to the Heft/SPFx build rig. @rushstack/heft itself stays
+        // open: it is checked by hand and may carry transitive security
+        // fixes.
+        '@rushstack/eslint-config',
+        '@types/heft-jest',
+        // The exact version the SPFx build rig compiles with. Even a
+        // compatible minor makes the editor and ESLint disagree with the
+        // Heft/SPFx compiler.
+        'typescript',
+        // SPFx ships React 17 internally; another version breaks the build
+        // in ways that are hard to trace.
+        'react',
+        'react-dom',
+        '@types/react',
+        '@types/react-dom',
+      ],
+      enabled: false,
+    },
+    {
+      // Majors only, for the same SPFx coupling: css-loader sits at the
+      // version the SPFx webpack configuration accepts, and
+      // @microsoft/eslint-config-spfx 1.23 accepts eslint up to 9 while the
+      // web part still uses .eslintrc.js.
+      matchFileNames: ['package.json'],
+      matchPackageNames: ['css-loader', 'eslint'],
+      matchUpdateTypes: ['major'],
+      enabled: false,
+    },
+    {
+      // A Node major goes in by hand. SPFx 1.23 supports Node 22 only
+      // (engines.node in package.json), and the Function's Node is one
+      // change across engines.node and @types/node in
+      // azure-function/package.json and the Flex Consumption runtime version
+      // in infra/modules/functionapp.bicep (functionAppConfig.runtime.version).
+      // By depName, because a workflow's node-version comes from
+      // actions/node-versions; mise stays out, so the dry-run task's Node
+      // keeps the rule above.
+      matchManagers: ['nvm', 'npm', 'github-actions'],
+      matchDepNames: ['node', '@types/node'],
+      matchUpdateTypes: ['major'],
+      enabled: false,
+    },
+    {
+      // TypeScript 7 has no JS compiler API (7.0.2), and ts-jest requires
+      // typescript <7. Closed PR #78 has the details.
+      matchFileNames: ['azure-function/package.json'],
+      matchPackageNames: ['typescript'],
+      allowedVersions: '<7',
+    },
+    {
+      // The Fluent UI v9 packages move together in one pull request, as
+      // under Dependabot. Still runtime: one pull request per group, read
+      // against the web part.
+      matchPackageNames: ['@fluentui/*'],
+      groupName: 'Fluent UI',
+    },
+    {
+      // A runtime a workflow installs — ruby for the Jekyll site — gets no
+      // major without a person: it waits on the dashboard, and once ticked
+      // it stays tooling, in the major-tooling pull request. No pull request
+      // builds the site (pages.yml runs on website/** pushes to main only),
+      // so whoever ticks it builds the site by hand first. Node's majors are
+      // off altogether (above).
+      matchManagers: ['github-actions'],
+      matchDepTypes: ['uses-with'],
+      matchUpdateTypes: ['major'],
+      dependencyDashboardApproval: true,
+    },
+    {
+      // The one override pins @rushstack/heft to its devDependency, so it
+      // is tooling and moves in the same pull request.
+      matchDepTypes: ['overrides'],
+      labels: ['tooling'],
+      groupName: 'tooling',
+      dependencyDashboardApproval: false,
+    },
+    {
+      // shellcheck 0.12.0 adds SC2337 (grep -q in a pipe under pipefail),
+      // which the scripts do not pass yet; mise.toml says the same.
+      matchManagers: ['mise'],
+      matchDepNames: ['shellcheck'],
+      allowedVersions: '<0.12.0',
+    },
+  ],
+}
