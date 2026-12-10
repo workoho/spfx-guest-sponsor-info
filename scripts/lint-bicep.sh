@@ -57,7 +57,11 @@ if [[ $# -gt 0 ]]; then
     fi
   done
 else
-  mapfile -t BICEP_FILES < <(find azure-function/infra -type f -name '*.bicep' | sort)
+  # A read loop instead of mapfile, which macOS /bin/bash 3.2 does not have.
+  BICEP_FILES=()
+  while IFS= read -r file; do
+    BICEP_FILES+=("$file")
+  done < <(find azure-function/infra -type f -name '*.bicep' | sort)
 fi
 
 if [[ ${#BICEP_FILES[@]} -eq 0 ]]; then
@@ -78,7 +82,7 @@ echo "${C_BLD}Checking ${#BICEP_FILES[@]} Bicep file(s): lint, build, format...$
 for file in "${BICEP_FILES[@]}"; do
   echo "  ${C_CYN}•${C_RST} ${file}"
 
-  if ! lint_output="$("${BICEP[@]}" lint "${FILE_FLAG[@]}" "${file}" 2>&1)"; then
+  if ! lint_output="$("${BICEP[@]}" lint ${FILE_FLAG[@]+"${FILE_FLAG[@]}"} "${file}" 2>&1)"; then
     printf '%s\n' "${lint_output}"
     failures=$((failures + 1))
   elif grep -Eq "${DIAGNOSTIC_PATTERN}" <<<"${lint_output}"; then
@@ -86,7 +90,7 @@ for file in "${BICEP_FILES[@]}"; do
     failures=$((failures + 1))
   fi
 
-  if ! build_output="$("${BICEP[@]}" build "${FILE_FLAG[@]}" "${file}" --stdout 2>&1 >/dev/null)"; then
+  if ! build_output="$("${BICEP[@]}" build ${FILE_FLAG[@]+"${FILE_FLAG[@]}"} "${file}" --stdout 2>&1 >/dev/null)"; then
     echo "    ${C_RED}✗${C_RST} build failed"
     printf '%s\n' "${build_output}"
     failures=$((failures + 1))
@@ -95,7 +99,7 @@ for file in "${BICEP_FILES[@]}"; do
   # The formatted copy keeps the file name so bicepconfig.json discovery and
   # error messages stay meaningful; only its directory differs.
   formatted="${FMT_DIR}/${file//\//_}"
-  if ! "${BICEP[@]}" format "${FILE_FLAG[@]}" "${file}" --outfile "${formatted}" >/dev/null 2>&1; then
+  if ! "${BICEP[@]}" format ${FILE_FLAG[@]+"${FILE_FLAG[@]}"} "${file}" --outfile "${formatted}" >/dev/null 2>&1; then
     echo "    ${C_RED}✗${C_RST} format failed"
     failures=$((failures + 1))
   elif ! diff -q "${file}" "${formatted}" >/dev/null; then
