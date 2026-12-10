@@ -116,6 +116,7 @@ any other client application with HTTP 403.
 | `SPONSOR_LOOKUP_TIMEOUT_MS` | | `5000` | Timeout in ms for the sponsor Graph call. |
 | `BATCH_TIMEOUT_MS` | | `4000` | Timeout in ms for the Graph `$batch` call (profiles + manager). |
 | `PRESENCE_TIMEOUT_MS` | | `2500` | Timeout in ms for the presence Graph call. |
+| `MAPS_TIMEOUT_MS` | | `5000` | Timeout in ms for each Azure Maps call (geocoding, static image). |
 | `AZURE_MAPS_CLIENT_ID` | | — | `uniqueId` of the Azure Maps account, sent as `x-ms-client-id`. The deployment sets it when `deployAzureMaps=true`. Empty: `getAddressMap` answers `MAPS_NOT_CONFIGURED`. Locally, your `az login` identity needs Azure Maps Search and Render Data Reader on the account. |
 | `RATE_LIMIT_ENABLED` | | `false` | Enable per-user rate limiting for authenticated callers. |
 | `RATE_LIMIT_MAX_REQUESTS` | | `12` | Max requests per user and endpoint per window when rate limiting is enabled. |
