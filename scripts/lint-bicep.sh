@@ -8,16 +8,26 @@ set -euo pipefail
 # Always run from repository root so relative paths resolve reliably.
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
+# Resource type data and linter results depend on the Bicep version: an older
+# CLI flags current API versions as unknown (BCP081). CI installs exactly this
+# version (it reads it with --required-version); locally it is the minimum.
+REQUIRED_BICEP_VERSION='0.49.2'
+if [[ "${1:-}" == '--required-version' ]]; then
+  echo "${REQUIRED_BICEP_VERSION}"
+  exit 0
+fi
+
 # shellcheck source=scripts/colors.sh
 source "$(dirname "${BASH_SOURCE[0]}")/colors.sh"
 
 # Prefer a standalone Bicep CLI (e.g. pinned via mise); fall back to the one
-# bundled with Azure CLI. `bicep --version` also rejects a mise shim that has
-# no version configured.
-if command -v bicep >/dev/null 2>&1 && bicep --version >/dev/null 2>&1; then
+# bundled with Azure CLI. A mise shim with no version configured fails its
+# version command and is skipped. BICEP_CLI=az forces the Azure CLI variant.
+if [[ "${BICEP_CLI:-}" != 'az' ]] && command -v bicep >/dev/null 2>&1 &&
+  version_output="$(bicep --version 2>/dev/null)"; then
   BICEP=(bicep)
   FILE_FLAG=()
-elif command -v az >/dev/null 2>&1 && az bicep version >/dev/null 2>&1; then
+elif command -v az >/dev/null 2>&1 && version_output="$(az bicep version 2>/dev/null)"; then
   BICEP=(az bicep)
   # az bicep takes the input file as --file, the standalone CLI positionally.
   FILE_FLAG=(--file)
@@ -27,15 +37,8 @@ else
   exit 1
 fi
 
-# Resource type data and linter results depend on the Bicep version: an older
-# CLI flags current API versions as unknown (BCP081). CI installs exactly this
-# version (see .github/workflows/ci.yml); locally it is the minimum.
-REQUIRED_BICEP_VERSION='0.49.2'
 # Output looks like "Bicep CLI version 0.49.2 (b34271ac51)"; keep the number.
-bicep_version="$("${BICEP[@]}" --version 2>/dev/null | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1 || true)"
-if [[ "${BICEP[*]}" == "az bicep" ]]; then
-  bicep_version="$(az bicep version 2>/dev/null | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1 || true)"
-fi
+bicep_version="$(grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' <<<"${version_output}" | head -n 1 || true)"
 # sort -V puts the lower version first; anything below the minimum fails.
 if [[ -z "${bicep_version}" ]] ||
   [[ "$(printf '%s\n%s\n' "${REQUIRED_BICEP_VERSION}" "${bicep_version}" | sort -V | head -n 1)" != "${REQUIRED_BICEP_VERSION}" ]]; then

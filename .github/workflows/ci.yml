@@ -62,14 +62,16 @@ jobs:
       # installs the exact version that scripts/lint-bicep.sh requires.
       - name: Install Bicep CLI
         run: |
-          version="$(sed -n "s/^REQUIRED_BICEP_VERSION='\(.*\)'$/\1/p" scripts/lint-bicep.sh)"
-          az bicep install --version "v${version}"
+          az bicep install --version "v$(bash scripts/lint-bicep.sh --required-version)"
           az bicep version
 
       # Fails on any linter warning, on a template that does not build, and on
-      # a template that differs from `bicep format` output.
+      # a template that differs from `bicep format` output. BICEP_CLI=az keeps
+      # the pinned az bicep even if the runner image ships a standalone bicep.
       - name: Lint Bicep templates
-        run: bash scripts/lint-bicep.sh
+        env:
+          BICEP_CLI: az
+        run: npm run lint:bicep
 
       - name: Check decision records
-        run: python3 scripts/decisions.py --check
+        run: npm run lint:decisions
