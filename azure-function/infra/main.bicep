@@ -334,11 +334,16 @@ module functionApp './modules/functionapp.bicep' = {
       #disable-next-line BCP318 // Safe: monitoring module is always deployed when enableMonitoringEnabled=true.
       ? monitoring.outputs.appInsightsName
       : ''
+    azureMapsAccountName: deployAzureMapsEnabled ? azureMapsAccount.name : ''
     tags: effectiveTags
   }
 }
 
 // ── Azure Maps account (optional; used by inline map preview in SPFx card) ───
+// Key authentication is off: the Function renders the map with its managed
+// identity (role assignment in modules/functionapp.bicep), so no key exists
+// that could reach the browser. Re-deploying an installation that still used
+// a key switches it off here as well.
 resource azureMapsAccount 'Microsoft.Maps/accounts@2023-06-01' = if (deployAzureMapsEnabled) {
   name: azureMapsName
   location: azureMapsLocation
@@ -348,7 +353,7 @@ resource azureMapsAccount 'Microsoft.Maps/accounts@2023-06-01' = if (deployAzure
   }
   kind: 'Gen2'
   properties: {
-    disableLocalAuth: false
+    disableLocalAuth: true
   }
 }
 
@@ -369,11 +374,6 @@ output appInsightsName string = enableMonitoringEnabled ? monitoring.outputs.app
 
 @description('Azure Maps account name (empty when deployAzureMaps=false).')
 output azureMapsAccountName string = deployAzureMapsEnabled ? azureMapsAccount.name : ''
-
-@description('Azure CLI command to fetch the Azure Maps primary key (empty when deployAzureMaps=false).')
-output azureMapsKeyCommand string = deployAzureMapsEnabled
-  ? 'az maps account keys list -g ${resourceGroup().name} -n ${azureMapsAccount.name} --query primaryKey -o tsv'
-  : ''
 
 @description('Name of the Storage Account. For Flex Consumption: this account hosts the deployment container configured on the Function App. Re-run the deployment wizard or use az functionapp deployment source config-zip to publish updated code. For Consumption: the runtime uses this account for trigger state and blob/queue/table operations.')
 output deploymentStorageAccountName string = functionApp.outputs.deploymentStorageAccountName
