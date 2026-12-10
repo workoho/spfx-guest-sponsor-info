@@ -77,7 +77,7 @@ and lint to staged files only (not the full suite):
 | Staged files | Action |
 |---|---|
 | `src/**/*.{ts,tsx}` | `eslint --fix` |
-| `azure-function/src/**/*.ts` | `eslint --fix` |
+| `azure-function/{src,test}/**/*.ts` | `eslint --fix` |
 | `**/*.md` | `markdownlint-cli2 --fix` |
 | `src/**/loc/*.js` | `prettier --write` |
 | `.github/**/*.yml`, `website/**/*.{yml,yaml}` | `prettier --write` |
@@ -168,7 +168,7 @@ Run **only** the linter matching the files you touched:
 | Changed files | Command |
 |---|---|
 | `src/**/*.{ts,tsx}` | `npm run lint:ts` |
-| `azure-function/src/**/*.ts` | `npm run lint:ts:func` |
+| `azure-function/{src,test}/**/*.ts` | `npm run lint:ts:func` |
 | `**/*.md` | `npm run lint:md` |
 | `.github/**/*.yml`, `azure.yaml`, `website/**/*.yml` | `npm run lint:yml` |
 | `azure-function/infra/**/*.bicep` | `npm run lint:bicep` |
