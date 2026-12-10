@@ -71,7 +71,7 @@ When PowerShell asks you to confirm, answer `Y`. The CDN takes up to 15
 minutes to become active. Nothing else changes: the web part picks it up by
 itself.
 
-The public CDN only serves files from folders you approve. By default those
+The Public CDN only serves files from folders you approve. By default those
 are the folder SharePoint uses for web part scripts, the Style Library and
 the master page gallery, never document libraries with your content.
 
@@ -131,7 +131,7 @@ At the end the installer prints two values. Copy both:
   `https://guest-sponsor-info-xyz.azurewebsites.net`
 - **Web Part Client ID**, a GUID
 
-If your organization blocks the code sign-in in step 3, run the same command
+If your organization blocks the code sign-in in item 3 above, run the same command
 in PowerShell 7 on your own computer instead. It then signs you in through
 your browser.
 
@@ -143,8 +143,8 @@ your browser.
    two values from Part 2.
 3. Publish the page.
 
-Until a guest signs in, you see sample sponsor cards in edit mode, so you
-can check the layout right away. Guests see their own sponsors.
+In edit mode you see sample sponsor cards, so you can check the layout
+right away. Guests see their own sponsors.
 
 To confirm that guests can load everything, open the web part settings
 (the gear icon in edit mode) and look at the **Guest Accessibility**
@@ -174,7 +174,7 @@ out.
 This page shows one way to install. The
 [setup guide]({{ '/en/setup/' | relative_url }}) explains the choices behind
 each step and the alternatives, such as a site collection app catalog
-instead of the public CDN, deploying from a Privileged Access Workstation,
+instead of the Public CDN, deploying from a Privileged Access Workstation,
 or the exact Azure roles for a least-privilege rollout.
 
 If you get stuck, see [Support]({{ '/en/support/' | relative_url }}).

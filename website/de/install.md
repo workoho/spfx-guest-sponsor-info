@@ -20,8 +20,8 @@ Sie brauchen:
 - die Rolle **SharePoint-Administrator** in Microsoft 365, für Teil 1;
 - ein Azure-Abonnement im selben Tenant, in dem Sie **Besitzer** sind, und
   die Entra-Rollen **Cloudanwendungsadministrator** und
-  **Administrator für privilegierte Rollen**, für Teil 2. Ein globaler
-  Administrator hat beide Entra-Rollen;
+  **Administrator für privilegierte Rollen**, für Teil 2. Die Rolle
+  **Globaler Administrator** umfasst beide Entra-Rollen;
 - einen Windows-Rechner mit
   [PowerShell 7](https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-windows),
   für den einen Befehl in Teil 1;
@@ -140,7 +140,7 @@ Am Ende gibt der Installer zwei Werte aus. Kopieren Sie beide:
   `https://guest-sponsor-info-xyz.azurewebsites.net`
 - **Web Part Client ID**, eine GUID
 
-Blockiert Ihre Organisation die Anmeldung per Code aus Schritt 3, führen
+Blockiert Ihre Organisation die Anmeldung per Code aus Punkt 3 oben, führen
 Sie denselben Befehl in PowerShell 7 auf Ihrem eigenen Rechner aus. Dort
 meldet er Sie über Ihren Browser an.
 
@@ -155,7 +155,7 @@ meldet er Sie über Ihren Browser an.
 Im Bearbeitungsmodus sehen Sie Beispielkarten von Sponsoren, sodass Sie das
 Layout sofort prüfen können. Gäste sehen ihre eigenen Sponsoren.
 
-Ob Gäste alles laden können, zeigt der Abschnitt **Guest Accessibility** in
+Ob Gäste alles laden können, zeigt der Abschnitt **Gastzugänglichkeit** in
 den Web-Part-Einstellungen (Zahnrad im Bearbeitungsmodus). Er prüft CDN,
 Websiteberechtigungen und externe Freigabe und sagt, was zu tun ist, wenn
 eine Prüfung fehlschlägt.
@@ -180,7 +180,7 @@ Landingpage-Website danach ein Update für die App an, wenden Sie es an. Die
 Web-Part-Einstellungen zeigen einen Link, sobald ein neues Release
 erschienen ist.
 
-## Mehr Details
+## Weitere Details
 
 Diese Seite zeigt einen Weg der Installation. Die
 [Setup-Anleitung]({{ '/de/setup/' | relative_url }}) erklärt die
