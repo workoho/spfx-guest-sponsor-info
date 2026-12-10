@@ -807,6 +807,13 @@ Flex Consumption is not available in every Azure region. Check
 
 </details>
 
+> [!WARNING]
+> The deployment runs as an azd **deployment stack** that deletes resources the
+> template no longer declares. Turning off an optional part on a later run, for
+> example `deployAzureMaps=false` or `enableMonitoring=false`, deletes its
+> resources on that run, including the Log Analytics data of the monitoring
+> stack.
+
 ### Step 4 - Record the deployment outputs
 
 At the end of the run, `deploy-azure.ps1` prints:
