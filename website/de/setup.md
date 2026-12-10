@@ -55,7 +55,7 @@ Das Setup von Guest Sponsor Info hat drei Phasen:
 
 ### Bevor Sie beginnen
 
-Diese Anleitung geht von einer dedizierten **SharePoint-Landingpage** als
+Diese Seite geht von einer dedizierten **SharePoint-Landingpage** als
 erstem verlässlichen Ziel für Gastbenutzer aus. Wenn Ihr Einladungsprozess
 oder Ihr Governance-Werkzeug eine
 eigene Redirect-URL unterstützt, sollte diese auf diese Seite zeigen statt auf

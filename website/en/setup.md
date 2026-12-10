@@ -54,7 +54,7 @@ Guest Sponsor Info setup has three phases:
 
 ### Before you begin
 
-This guide assumes a dedicated **SharePoint landing page** as the first
+This page assumes a dedicated **SharePoint landing page** as the first
 reliable destination for guest users. If your invitation
 process or governance tooling supports a custom redirect URL, point it to that
 page instead of a generic My Apps destination. My Apps is designed for app
