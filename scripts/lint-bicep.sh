@@ -8,17 +8,42 @@ set -euo pipefail
 # Always run from repository root so relative paths resolve reliably.
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
+# Resource type data and linter results depend on the Bicep version: an older
+# CLI flags current API versions as unknown (BCP081). CI installs exactly this
+# version (it reads it with --required-version); locally it is the minimum.
+REQUIRED_BICEP_VERSION='0.49.2'
+if [[ "${1:-}" == '--required-version' ]]; then
+  echo "${REQUIRED_BICEP_VERSION}"
+  exit 0
+fi
+
 # shellcheck source=scripts/colors.sh
 source "$(dirname "${BASH_SOURCE[0]}")/colors.sh"
 
-if ! command -v az >/dev/null 2>&1; then
-  echo "${C_RED}✗${C_RST} Azure CLI not found. Install Azure CLI to run Bicep lint."
+# Prefer a standalone Bicep CLI (e.g. pinned via mise); fall back to the one
+# bundled with Azure CLI. A mise shim with no version configured fails its
+# version command and is skipped. BICEP_CLI=az forces the Azure CLI variant.
+if [[ "${BICEP_CLI:-}" != 'az' ]] && command -v bicep >/dev/null 2>&1 &&
+  version_output="$(bicep --version 2>/dev/null)"; then
+  BICEP=(bicep)
+  FILE_FLAG=()
+elif command -v az >/dev/null 2>&1 && version_output="$(az bicep version 2>/dev/null)"; then
+  BICEP=(az bicep)
+  # az bicep takes the input file as --file, the standalone CLI positionally.
+  FILE_FLAG=(--file)
+else
+  echo "${C_RED}✗${C_RST} No Bicep CLI found (standalone bicep or az bicep)."
+  next_steps "Run ${C_BLD}az bicep install${C_RST} and retry ${C_BLD}npm run lint:bicep${C_RST}."
   exit 1
 fi
 
-if ! az bicep version >/dev/null 2>&1; then
-  echo "${C_RED}✗${C_RST} Bicep CLI not available via Azure CLI."
-  next_steps "Run ${C_BLD}az bicep install${C_RST} and retry ${C_BLD}npm run lint:bicep${C_RST}."
+# Output looks like "Bicep CLI version 0.49.2 (b34271ac51)"; keep the number.
+bicep_version="$(grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' <<<"${version_output}" | head -n 1 || true)"
+# sort -V puts the lower version first; anything below the minimum fails.
+if [[ -z "${bicep_version}" ]] ||
+  [[ "$(printf '%s\n%s\n' "${REQUIRED_BICEP_VERSION}" "${bicep_version}" | sort -V | head -n 1)" != "${REQUIRED_BICEP_VERSION}" ]]; then
+  echo "${C_RED}✗${C_RST} Bicep CLI ${C_CYN}${bicep_version:-unknown}${C_RST} is older than ${C_CYN}${REQUIRED_BICEP_VERSION}${C_RST}."
+  next_steps "Run ${C_BLD}az bicep install --version v${REQUIRED_BICEP_VERSION}${C_RST} (or ${C_BLD}az bicep upgrade${C_RST})."
   exit 1
 fi
 
@@ -32,7 +57,11 @@ if [[ $# -gt 0 ]]; then
     fi
   done
 else
-  mapfile -t BICEP_FILES < <(find azure-function/infra -type f -name '*.bicep' | sort)
+  # A read loop instead of mapfile, which macOS /bin/bash 3.2 does not have.
+  BICEP_FILES=()
+  while IFS= read -r file; do
+    BICEP_FILES+=("$file")
+  done < <(find azure-function/infra -type f -name '*.bicep' | sort)
 fi
 
 if [[ ${#BICEP_FILES[@]} -eq 0 ]]; then
@@ -40,10 +69,49 @@ if [[ ${#BICEP_FILES[@]} -eq 0 ]]; then
   exit 1
 fi
 
-echo "${C_BLD}Linting ${#BICEP_FILES[@]} Bicep file(s)...${C_RST}"
+# Linter diagnostics look like "<file>(<line>,<col>) : Warning <rule>: ...".
+# bicep lint exits 0 on warnings, so match them explicitly. Other stderr lines
+# (e.g. "a new Bicep release is available") are not diagnostics.
+DIAGNOSTIC_PATTERN='\) : (Warning|Error) '
+
+FMT_DIR="$(mktemp -d)"
+trap 'rm -rf "${FMT_DIR}"' EXIT
+
+failures=0
+echo "${C_BLD}Checking ${#BICEP_FILES[@]} Bicep file(s): lint, build, format...${C_RST}"
 for file in "${BICEP_FILES[@]}"; do
   echo "  ${C_CYN}•${C_RST} ${file}"
-  az bicep lint --file "${file}"
+
+  if ! lint_output="$("${BICEP[@]}" lint ${FILE_FLAG[@]+"${FILE_FLAG[@]}"} "${file}" 2>&1)"; then
+    printf '%s\n' "${lint_output}"
+    failures=$((failures + 1))
+  elif grep -Eq "${DIAGNOSTIC_PATTERN}" <<<"${lint_output}"; then
+    grep -E "${DIAGNOSTIC_PATTERN}" <<<"${lint_output}"
+    failures=$((failures + 1))
+  fi
+
+  if ! build_output="$("${BICEP[@]}" build ${FILE_FLAG[@]+"${FILE_FLAG[@]}"} "${file}" --stdout 2>&1 >/dev/null)"; then
+    echo "    ${C_RED}✗${C_RST} build failed"
+    printf '%s\n' "${build_output}"
+    failures=$((failures + 1))
+  fi
+
+  # The formatted copy keeps the file name so bicepconfig.json discovery and
+  # error messages stay meaningful; only its directory differs.
+  formatted="${FMT_DIR}/${file//\//_}"
+  if ! "${BICEP[@]}" format ${FILE_FLAG[@]+"${FILE_FLAG[@]}"} "${file}" --outfile "${formatted}" >/dev/null 2>&1; then
+    echo "    ${C_RED}✗${C_RST} format failed"
+    failures=$((failures + 1))
+  elif ! diff -q "${file}" "${formatted}" >/dev/null; then
+    echo "    ${C_RED}✗${C_RST} not formatted — run: bicep format ${file}"
+    diff -u "${file}" "${formatted}" | head -40 || true
+    failures=$((failures + 1))
+  fi
 done
 
-echo "${C_GRN}✓${C_RST} Bicep lint passed for all infra templates."
+if [[ ${failures} -gt 0 ]]; then
+  echo "${C_RED}✗${C_RST} Bicep checks failed (${failures} problem(s))."
+  exit 1
+fi
+
+echo "${C_GRN}✓${C_RST} Bicep lint, build, and format passed for all infra templates."

@@ -131,13 +131,14 @@ is not self-scoped — GDPR concern). The function sidesteps all of this.
   [EasyAuth](https://learn.microsoft.com/azure/app-service/overview-authentication-authorization)-validated
   token — callers cannot query other users. The function never accepts a user ID
   from the request body or query string.
-- **Client authorization:** In production ( `NODE_ENV === 'production'`), the function validates
-  EasyAuth principal claims (not raw Authorization headers):
+- **Client authorization:** In Azure the function always validates EasyAuth principal claims
+  (not raw Authorization headers); no app setting turns this off:
   1. `tid` (tenant ID) — must match our tenant (`TENANT_ID` env var)
   2. `aud` (audience) — must match our API client ID (`ALLOWED_AUDIENCE` env var)
   3. `appid` or `azp` (calling application) — must match the SharePoint Online Web Client
      Extensibility application
-  This is defense-in-depth on top of EasyAuth issuer/audience validation.
+  This is defense-in-depth on top of EasyAuth's own validation (v2.0 issuer, allowed audience,
+  and `allowedApplications` restricted to the same SharePoint client app).
 - **Scoped follow-up authorization:** `getPresence` and `getPhoto` only serve sponsor or manager IDs
   authorized for the current caller. Preferred path is a short-lived HMAC-signed `X-Presence-Token`;
   fallback is a live sponsor lookup and fail-safe drop or deny behavior.
@@ -364,9 +365,9 @@ this architecture decision document.
 This pattern avoids waking admins for events they cannot immediately mitigate without
 edge protection, while still surfacing real service breakages.
 
-**To bypass client validation in development,** set `NODE_ENV` to a value other than `production`
-(e.g., `development`). In that mode, client authorization is skipped entirely, but user
-identification via EasyAuth headers is still enforced.
+**To bypass client validation in local development,** set `LOCAL_DEV_MODE=true`. The function
+honors it only outside Azure: App Service sets the read-only `WEBSITE_SITE_NAME` variable on
+every hosted app, and the flag is ignored whenever it is present.
 
 ### Local Development
 
@@ -374,9 +375,9 @@ identification via EasyAuth headers is still enforced.
 cd azure-function
 cp local.settings.json.example local.settings.json  # fill in TENANT_ID, ALLOWED_AUDIENCE etc.
 npm install && npm start
-# Pass guest OID via X-Dev-User-OID header (only accepted when NODE_ENV !== 'production').
-# For bypass (dev mode), ensure NODE_ENV is NOT 'production':
-NODE_ENV=development npm start
+# Pass guest OID via X-Dev-User-OID header (only accepted on a local development host).
+# local.settings.json.example sets LOCAL_DEV_MODE=true; scripts/dev-function.sh exports it too.
+LOCAL_DEV_MODE=true npm start
 ```
 
 To test client authorization failures, call the deployed Function App (with EasyAuth enabled)

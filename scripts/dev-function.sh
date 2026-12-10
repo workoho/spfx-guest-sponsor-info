@@ -10,7 +10,7 @@
 #
 # Prerequisites:
 #   - Azure Functions Core Tools (func) — pre-installed in the dev container
-#   - Azure CLI (az login) — for Graph API credentials via DefaultAzureCredential
+#   - Azure CLI (az login) — for Graph API credentials (DefaultAzureCredential, local host only)
 #   - local.settings.json in azure-function/ (created from template on first run)
 #
 # The function starts on http://localhost:7071 by default.
@@ -101,7 +101,11 @@ echo ""
 
 # --- Start ---
 
-# Ensure NODE_ENV is not 'production' so X-Dev-User-OID header is accepted.
+# Mark this host as a local development host. Only then does the function
+# accept the X-Dev-User-OID header and MOCK_MODE and skip the EasyAuth claim
+# checks. The function ignores this flag when running in Azure (WEBSITE_SITE_NAME).
+export LOCAL_DEV_MODE=true
+# NODE_ENV gates nothing in the function; it stays for library defaults.
 export NODE_ENV="${NODE_ENV:-development}"
 
 # Node ≥17 resolves 'localhost' to ::1 (IPv6) by default, but the devcontainer

@@ -284,7 +284,7 @@ var effectiveInfoActionGroupIds = createDefaultActionGroups
 // Backend for Application Insights. Workspace-based AppInsights is the modern
 // approach (classic components are deprecated).
 
-resource logAnalyticsWorkspace 'Microsoft.OperationalInsights/workspaces@2022-10-01' = {
+resource logAnalyticsWorkspace 'Microsoft.OperationalInsights/workspaces@2026-03-01' = {
   name: logAnalyticsWorkspaceName
   location: location
   tags: tags
@@ -315,6 +315,9 @@ resource appInsights 'Microsoft.Insights/components@2020-02-02' = {
     WorkspaceResourceId: logAnalyticsWorkspace.id
     RetentionInDays: 30
     IngestionMode: 'LogAnalytics'
+    // Accept only Entra-authenticated telemetry; the Function App sends with
+    // its managed identity (APPLICATIONINSIGHTS_AUTHENTICATION_STRING).
+    DisableLocalAuth: true
     publicNetworkAccessForIngestion: 'Enabled'
     publicNetworkAccessForQuery: 'Enabled'
   }
@@ -343,7 +346,7 @@ resource failureAnomaliesAlert 'microsoft.alertsManagement/smartDetectorAlertRul
 
 // ── KQL Alert Rules ──────────────────────────────────────────────────────────
 
-resource serviceOutageAlert 'Microsoft.Insights/scheduledQueryRules@2021-08-01' = if (enableServiceOutageAlert) {
+resource serviceOutageAlert 'Microsoft.Insights/scheduledQueryRules@2026-03-01' = if (enableServiceOutageAlert) {
   name: '${functionAppName}-service-outage-kql'
   location: location
   tags: tags
@@ -373,7 +376,7 @@ resource serviceOutageAlert 'Microsoft.Insights/scheduledQueryRules@2021-08-01' 
   }
 }
 
-resource authConfigRegressionAlert 'Microsoft.Insights/scheduledQueryRules@2021-08-01' = if (enableAuthConfigRegressionAlert) {
+resource authConfigRegressionAlert 'Microsoft.Insights/scheduledQueryRules@2026-03-01' = if (enableAuthConfigRegressionAlert) {
   name: '${functionAppName}-auth-config-regression-kql'
   location: location
   tags: tags
@@ -403,7 +406,7 @@ resource authConfigRegressionAlert 'Microsoft.Insights/scheduledQueryRules@2021-
   }
 }
 
-resource likelyAttackInfoAlert 'Microsoft.Insights/scheduledQueryRules@2021-08-01' = if (enableLikelyAttackInfoAlert) {
+resource likelyAttackInfoAlert 'Microsoft.Insights/scheduledQueryRules@2026-03-01' = if (enableLikelyAttackInfoAlert) {
   name: '${functionAppName}-likely-attack-info-kql'
   location: location
   tags: tags
@@ -433,7 +436,7 @@ resource likelyAttackInfoAlert 'Microsoft.Insights/scheduledQueryRules@2021-08-0
   }
 }
 
-resource newReleaseAlert 'Microsoft.Insights/scheduledQueryRules@2021-08-01' = if (enableNewReleaseAlert) {
+resource newReleaseAlert 'Microsoft.Insights/scheduledQueryRules@2026-03-01' = if (enableNewReleaseAlert) {
   name: '${functionAppName}-new-release-kql'
   location: location
   tags: tags
@@ -478,7 +481,7 @@ resource newReleaseAlert 'Microsoft.Insights/scheduledQueryRules@2021-08-01' = i
   }
 }
 
-resource brokenSponsorAlert 'Microsoft.Insights/scheduledQueryRules@2021-08-01' = if (enableBrokenSponsorAlert) {
+resource brokenSponsorAlert 'Microsoft.Insights/scheduledQueryRules@2026-03-01' = if (enableBrokenSponsorAlert) {
   name: '${functionAppName}-broken-sponsor-ref-kql'
   location: location
   tags: tags
@@ -523,9 +526,6 @@ resource brokenSponsorAlert 'Microsoft.Insights/scheduledQueryRules@2021-08-01' 
 }
 
 // ── Outputs ──────────────────────────────────────────────────────────────────
-
-@description('Application Insights connection string for use in the Function App settings.')
-output appInsightsConnectionString string = appInsights.properties.ConnectionString
 
 @description('Resource ID of the Application Insights component (used as alert scope).')
 output appInsightsId string = appInsights.id

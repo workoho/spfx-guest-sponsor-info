@@ -49,3 +49,29 @@ jobs:
           name: jest-coverage
           path: jest-output/coverage/
           retention-days: 14
+
+  infra-lint:
+    name: Bicep and decision record checks
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Linter results depend on the Bicep version's resource type data, so CI
+      # installs the exact version that scripts/lint-bicep.sh requires.
+      - name: Install Bicep CLI
+        run: |
+          az bicep install --version "v$(bash scripts/lint-bicep.sh --required-version)"
+          az bicep version
+
+      # Fails on any linter warning, on a template that does not build, and on
+      # a template that differs from `bicep format` output. BICEP_CLI=az keeps
+      # the pinned az bicep even if the runner image ships a standalone bicep.
+      - name: Lint Bicep templates
+        env:
+          BICEP_CLI: az
+        run: npm run lint:bicep
+
+      - name: Check decision records
+        run: npm run lint:decisions

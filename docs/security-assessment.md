@@ -112,8 +112,9 @@ production:
 
 - EasyAuth stays enabled on the Function App and bound to the intended App
   Registration.
-- `NODE_ENV=production`, `TENANT_ID`, and `ALLOWED_AUDIENCE` are configured
-  correctly.
+- `TENANT_ID` and `ALLOWED_AUDIENCE` are configured correctly. The claim
+  checks themselves run in Azure regardless of app settings; `LOCAL_DEV_MODE`
+  has no effect there.
 - SharePoint pre-authorization for silent token acquisition remains configured.
 - Azure RBAC on the Function App, Storage Account, App Registration, Log
   Analytics workspace, and Application Insights stays restricted to trusted

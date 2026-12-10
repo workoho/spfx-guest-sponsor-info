@@ -260,10 +260,11 @@ deployment container.
 **Via Azure CLI ([Cloud Shell](https://shell.azure.com)):**
 
 ```bash
-package_url="https://github.com/workoho/spfx-guest-sponsor-info/releases/latest/download/released-package.zip"
+# Pin the exact release tag; avoid the mutable releases/latest redirect.
+package_url="https://github.com/workoho/spfx-guest-sponsor-info/releases/download/v1.x.y/released-package.zip"
 
 az rest --method PUT \
-  --url "https://management.azure.com/subscriptions/<subscription-id>/resourceGroups/<your-resource-group>/providers/Microsoft.Web/sites/<your-function-app-name>/extensions/onedeploy?api-version=2022-09-01" \
+  --url "https://management.azure.com/subscriptions/<subscription-id>/resourceGroups/<your-resource-group>/providers/Microsoft.Web/sites/<your-function-app-name>/extensions/onedeploy?api-version=2025-03-01" \
   --body "{\"properties\":{\"packageUri\":\"${package_url}\",\"remoteBuild\":false}}"
 ```
 

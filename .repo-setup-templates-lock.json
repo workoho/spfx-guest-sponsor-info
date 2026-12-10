@@ -1,0 +1,14 @@
+{
+  "files": {
+    "scripts/decisions.py": {
+      "blob": "65d1ff23c2fc6427a1a240f4aa6991be4769f43f",
+      "template": "plugins/wkho-code/skills/decision-records/scripts/decisions.py"
+    },
+    "scripts/repo_setup_templates.py": {
+      "blob": "949105d307c789e2b3a676718d73ce719359aab5",
+      "template": "plugins/wkho-code/skills/repo-setup/scripts/repo_setup_templates.py"
+    }
+  },
+  "ref": "main",
+  "repository": "workoho/agents"
+}
