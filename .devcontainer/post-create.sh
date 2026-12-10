@@ -149,7 +149,7 @@ fi
 # build; this is the right hook. az bicep resolves downloads through aka.ms.
 # Redirect stdout so the noisy "already installed" line does not interleave
 # with the final summary block that follows.
-bicep_pin="$(sed -n 's/^"aqua:Azure\/bicep" *= *"\([^"]*\)".*/\1/p' mise.toml)"
+bicep_pin="$(sed -n 's/^"github:Azure\/bicep" *= *"\([^"]*\)".*/\1/p' mise.toml)"
 if ! try_net aka.ms az bicep install --version "v${bicep_pin}" >/dev/null; then
   warn "Bicep CLI installation skipped — network unavailable?" \
     "Run 'az bicep install --version v${bicep_pin}' once the network is available."

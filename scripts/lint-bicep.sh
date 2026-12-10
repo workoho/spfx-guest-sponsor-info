@@ -15,10 +15,11 @@ source "$(dirname "${BASH_SOURCE[0]}")/colors.sh"
 # CLI flags current API versions as unknown (BCP081). mise.toml pins the
 # version, and CI installs exactly that pin through mise; locally the pin is
 # the minimum, so a newer az bicep without mise still passes. The sed reads the
-# one-line form `"aqua:Azure/bicep" = "<version>"`, so the script needs no mise.
-REQUIRED_BICEP_VERSION="$(sed -n 's/^"aqua:Azure\/bicep" *= *"\([^"]*\)".*/\1/p' mise.toml)"
+# one-line form `"github:Azure/bicep" = "<version>"`, so the script needs no
+# mise.
+REQUIRED_BICEP_VERSION="$(sed -n 's/^"github:Azure\/bicep" *= *"\([^"]*\)".*/\1/p' mise.toml)"
 if [[ -z "${REQUIRED_BICEP_VERSION}" ]]; then
-  echo "${C_RED}✗${C_RST} No ${C_CYN}\"aqua:Azure/bicep\" = \"<version>\"${C_RST} line found in mise.toml."
+  echo "${C_RED}✗${C_RST} No ${C_CYN}\"github:Azure/bicep\" = \"<version>\"${C_RST} line found in mise.toml."
   exit 1
 fi
 

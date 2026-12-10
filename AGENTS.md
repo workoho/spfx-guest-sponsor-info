@@ -303,7 +303,7 @@ Every script must be **idempotent** — safe to run multiple times with identica
 - Guard file/config creation with existence checks:
   `[[ ! -f ... ]]`, `[[ ! -d ... ]]`, `command -v`, `git config --get`
 - Use CLI flags that make operations idempotent: `--allow-same-version`,
-  `az bicep install` (always fetches latest), `npm install` (lockfile-driven)
+  `az bicep install --version` (same version on every run), `npm install` (lockfile-driven)
 - Never overwrite files unconditionally — always check first or use `cp -n`
 
 ### Network downloads

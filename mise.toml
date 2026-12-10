@@ -16,11 +16,14 @@ python = "3.15.3"
 # Runs scripts/lint-ps.ps1 (PSScriptAnalyzer).
 powershell = "7.7.0"
 # Lint, build and format of azure-function/infra. mise's registry has no short
-# name for it. The release ships no checksum or signature file, so nothing
-# verifies the download. bicep.version in bicepconfig.json stays unset: it
-# would pin the compiler a second time. scripts/lint-bicep.sh reads this line
-# with sed, so keep it in the one-line form.
-"aqua:Azure/bicep" = "0.49.2"
+# name for it. Not aqua:Azure/bicep: aqua's registry picks the musl build on
+# linux/amd64, which does not start on a glibc runner (missing
+# /lib/ld-musl-x86_64.so.1; checked 2026-12-10 with 0.49.2 on ubuntu:24.04).
+# The github: backend picks bicep-linux-x64. The release ships no checksum or
+# signature file, so nothing verifies the download. bicep.version in
+# bicepconfig.json stays unset: it would pin the compiler a second time.
+# scripts/lint-bicep.sh reads this line with sed, so keep the one-line form.
+"github:Azure/bicep" = "0.49.2"
 # Shell scripts: lint (npm run lint:sh) and format (lint-staged, npm run fix:sh).
 # shellcheck stays at 0.11.0 until the scripts pass 0.12.0's new SC2337
 # (grep -q in a pipe under pipefail).
