@@ -8,6 +8,7 @@
  *
  * All identifiers and addresses are made up.
  */
+import { createHmac } from 'node:crypto';
 import type { HttpResponseInit } from '@azure/functions';
 import {
   buildAddressQuery,
@@ -38,6 +39,8 @@ jest.mock('@azure/identity', () => {
 const CALLER_OID = '33333333-3333-4333-8333-333333333333';
 const SPONSOR_OID = '44444444-4444-4444-8444-444444444444';
 const STRANGER_OID = '77777777-7777-4777-8777-777777777777';
+const MANAGER_OID = '88888888-8888-4888-8888-888888888888';
+const TOKEN_SECRET = 'test-presence-token-secret';
 const MAPS_CLIENT_ID = '66666666-6666-4666-8666-666666666666';
 
 const SPONSOR_ADDRESS = {
@@ -49,7 +52,7 @@ const SPONSOR_ADDRESS = {
 };
 
 /** Graph answers: the caller's sponsor, and the sponsor's address. */
-const graphState: { address: Record<string, unknown> } = { address: SPONSOR_ADDRESS };
+const graphState: { address: Record<string, unknown>; enabled: boolean } = { address: SPONSOR_ADDRESS, enabled: true };
 
 jest.mock('@microsoft/microsoft-graph-client', () => {
   const actual = jest.requireActual('@microsoft/microsoft-graph-client');
@@ -63,7 +66,9 @@ jest.mock('@microsoft/microsoft-graph-client', () => {
             if (path === `/users/${CALLER_OID}/sponsors`) {
               return Promise.resolve({ value: [{ id: SPONSOR_OID }] });
             }
-            if (path === `/users/${SPONSOR_OID}`) return Promise.resolve(graphState.address);
+            if (path === `/users/${SPONSOR_OID}` || path === `/users/${MANAGER_OID}`) {
+              return Promise.resolve({ accountEnabled: graphState.enabled, ...graphState.address });
+            }
             return Promise.resolve({ value: [] });
           };
         }
@@ -113,6 +118,7 @@ beforeEach(() => {
   process.env.LOCAL_DEV_MODE = 'true';
   process.env.AZURE_MAPS_CLIENT_ID = MAPS_CLIENT_ID;
   graphState.address = SPONSOR_ADDRESS;
+  graphState.enabled = true;
   fetchMock = jest.spyOn(global, 'fetch');
 });
 
@@ -127,18 +133,27 @@ afterAll(() => {
 type Handler = (request: unknown, context: unknown) => Promise<HttpResponseInit>;
 
 /** Loads a fresh function module, so the map cache starts empty. */
-async function loadEndpoint(): Promise<(query: string) => Promise<HttpResponseInit>> {
+async function loadEndpoint(): Promise<(query: string, headers?: Record<string, string>) => Promise<HttpResponseInit>> {
   jest.resetModules();
   const functions = jest.requireMock<typeof import('@azure/functions')>('@azure/functions');
   const handlers = await import('../src/getGuestSponsors');
-  return query => (handlers.getAddressMap as Handler)(
+  return (query, headers = {}) => (handlers.getAddressMap as Handler)(
     new functions.HttpRequest({
       method: 'GET',
       url: `https://function.example.test/api/getAddressMap${query}`,
-      headers: { 'x-dev-user-oid': CALLER_OID },
+      headers: { 'x-dev-user-oid': CALLER_OID, ...headers },
     }),
     new functions.InvocationContext({ functionName: 'getAddressMap', invocationId: 'test', logHandler: () => undefined }),
   );
+}
+
+/** A presence token as getGuestSponsors signs it. */
+function presenceToken(payload: Record<string, unknown>): string {
+  const payloadB64 = Buffer.from(JSON.stringify({
+    oid: CALLER_OID, exp: Date.now() + 60_000, ...payload,
+  })).toString('base64url');
+  const sig = createHmac('sha256', TOKEN_SECRET).update(payloadB64).digest('base64url');
+  return `${payloadB64}.${sig}`;
 }
 
 function bodyOf(response: HttpResponseInit): { reasonCode?: string; mapUrl?: string } {
@@ -282,6 +297,35 @@ describe('getAddressMap', () => {
     expect(response.status).toBe(403);
     expect(bodyOf(response).reasonCode).toBe('MAP_ACCESS_DENIED');
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('refuses a disabled sponsor, whose address getGuestSponsors withholds', async () => {
+    graphState.enabled = false;
+    const call = await loadEndpoint();
+
+    const response = await call(`?userId=${SPONSOR_OID}&fields=city`);
+
+    expect(response.status).toBe(403);
+    expect(bodyOf(response).reasonCode).toBe('MAP_ACCESS_DENIED');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('serves only the token\'s addressIds, not its managers', async () => {
+    process.env.PRESENCE_TOKEN_SECRET = TOKEN_SECRET;
+    fetchMock.mockResolvedValueOnce(geocodeResponse('Address')).mockResolvedValueOnce(imageResponse());
+    const call = await loadEndpoint();
+    const headers = {
+      'x-presence-token': presenceToken({
+        ids: [SPONSOR_OID], managerIds: [MANAGER_OID], addressIds: [SPONSOR_OID],
+      }),
+    };
+
+    const manager = await call(`?userId=${MANAGER_OID}&fields=city`, headers);
+    const sponsor = await call(`?userId=${SPONSOR_OID}&fields=city`, headers);
+
+    expect(manager.status).toBe(403);
+    expect(bodyOf(manager).reasonCode).toBe('MAP_ACCESS_DENIED');
+    expect(sponsor.status).toBe(200);
   });
 
   it('answers 404 when the deployment has no Azure Maps account', async () => {

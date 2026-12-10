@@ -89,10 +89,14 @@ geocodes the address and renders the static map with its Managed Identity
 (Azure Maps Search and Render Data Reader on the account), and the Azure Maps
 account has key authentication disabled.
 
-- `getAddressMap` takes a sponsor or manager ID, not an address. It serves
-  only IDs in the caller's authorized set and reads the address from Graph,
-  so a signed-in user cannot use it to geocode arbitrary input on the
-  customer's Azure Maps account.
+- `getAddressMap` takes a sponsor ID, not an address, and reads the address
+  from Graph, so a signed-in user cannot use it to geocode arbitrary input on
+  the customer's Azure Maps account.
+- It serves only sponsors whose address `getGuestSponsors` returns to the
+  caller: the active sponsors listed in the presence token. Managers and
+  disabled sponsors are refused. Without `PRESENCE_TOKEN_SECRET`, the
+  fallback accepts the caller's direct sponsors with an enabled account; a
+  sponsor hidden only by the license or mailbox filter is then not refused.
 - Rendered maps are cached per Function worker for a day, which bounds the
   Azure Maps transactions per distinct address.
 

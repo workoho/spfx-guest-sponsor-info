@@ -93,7 +93,12 @@ const rateLimitMap = new Map<string, number[]>();
  * getGuestSponsors and presented to getPresence on every refresh poll.
  *
  * Format:  <base64url(payload)>.<hmac-sha256-hex>
- * Payload: { oid: callerOid, ids: string[], exp: epochMs }
+ * Payload: { oid: callerOid, ids: string[], managerIds?: string[],
+ *            addressIds?: string[], exp: epochMs }
+ *
+ * addressIds lists the sponsors whose address getGuestSponsors returned (the
+ * active ones). getAddressMap accepts only those, never managers or sponsors
+ * the response withheld.
  *
  * The token binds the caller to exactly their set of sponsor IDs, so
  * getPresence can validate requested IDs without keeping server-side state
@@ -118,7 +123,12 @@ const PRESENCE_TOKEN_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
  * Creates a signed presence token for the given caller and sponsor IDs.
  * Returns undefined when PRESENCE_TOKEN_SECRET is not configured.
  */
-function createPresenceToken(callerOid: string, sponsorIds: string[], managerIds: string[]): string | undefined {
+function createPresenceToken(
+  callerOid: string,
+  sponsorIds: string[],
+  managerIds: string[],
+  addressIds: string[]
+): string | undefined {
   const secret = process.env.PRESENCE_TOKEN_SECRET;
   if (!secret) return undefined;
   const payload = JSON.stringify({
@@ -126,12 +136,21 @@ function createPresenceToken(callerOid: string, sponsorIds: string[], managerIds
     oid: callerOid,
     ids: sponsorIds,
     ...(managerIds.length > 0 ? { managerIds } : {}),
+    addressIds,
     iat: Date.now(),
     exp: Date.now() + PRESENCE_TOKEN_TTL_MS,
   });
   const payloadB64 = Buffer.from(payload).toString('base64url');
   const sig = createHmac('sha256', secret).update(payloadB64).digest('base64url');
   return `${payloadB64}.${sig}`;
+}
+
+/** The ID lists a verified presence token grants. */
+interface IPresenceTokenGrant {
+  /** Sponsors and their managers: presence and photo requests. */
+  ids: Set<string>;
+  /** Sponsors whose address was returned; undefined in tokens issued before the list existed. */
+  addressIds: Set<string> | undefined;
 }
 
 /**
@@ -146,6 +165,11 @@ function createPresenceToken(callerOid: string, sponsorIds: string[], managerIds
  * Uses timingSafeEqual to prevent timing side-channel attacks.
  */
 function verifyPresenceToken(token: string, callerOid: string): Set<string> | undefined {
+  return readPresenceToken(token, callerOid)?.ids;
+}
+
+/** Verifies a presence token like verifyPresenceToken and returns every list it grants. */
+function readPresenceToken(token: string, callerOid: string): IPresenceTokenGrant | undefined {
   const secret = process.env.PRESENCE_TOKEN_SECRET;
   if (!secret) return undefined;
 
@@ -167,11 +191,11 @@ function verifyPresenceToken(token: string, callerOid: string): Set<string> | un
   }
   if (!sigValid) return undefined;
 
-  let payload: { jti?: unknown; oid?: unknown; ids?: unknown; managerIds?: unknown; iat?: unknown; exp?: unknown };
+  let payload: {
+    jti?: unknown; oid?: unknown; ids?: unknown; managerIds?: unknown; addressIds?: unknown; iat?: unknown; exp?: unknown;
+  };
   try {
-    payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8')) as {
-      jti?: unknown; oid?: unknown; ids?: unknown; managerIds?: unknown; iat?: unknown; exp?: unknown;
-    };
+    payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8')) as typeof payload;
   } catch {
     return undefined;
   }
@@ -190,7 +214,12 @@ function verifyPresenceToken(token: string, callerOid: string): Set<string> | un
         .filter((id): id is string => typeof id === 'string' && isValidGuid(id))
         .slice(0, MAX_SPONSORS * 2)
     : [];
-  return new Set([...ids, ...managerIds]);
+  const addressIds = Array.isArray(payload.addressIds)
+    ? new Set((payload.addressIds as unknown[])
+        .filter((id): id is string => typeof id === 'string' && isValidGuid(id))
+        .slice(0, MAX_SPONSORS))
+    : undefined;
+  return { ids: new Set([...ids, ...managerIds]), addressIds };
 }
 
 /** Cached optional-permission flags for MailboxSettings.Read, Presence.Read.All, and TeamMember.Read.All. */
@@ -1290,12 +1319,11 @@ async function resolveAuthorizedUserIds(
   return new Set(expandedIds);
 }
 
-type TargetUserEndpoint = 'getPhoto' | 'getAddressMap';
+type TargetUserEndpoint = 'getPhoto';
 
 /** Reason codes per endpoint for a failed check and for a denied target user. */
 const TARGET_USER_REASON_CODES: Record<TargetUserEndpoint, { validationFailed: string; denied: string }> = {
   getPhoto: { validationFailed: 'PHOTO_VALIDATION_FAILED', denied: 'PHOTO_ACCESS_DENIED' },
-  getAddressMap: { validationFailed: 'MAP_VALIDATION_FAILED', denied: 'MAP_ACCESS_DENIED' },
 };
 
 /**
@@ -1854,7 +1882,9 @@ export async function getGuestSponsors(
         .filter(s => s.managerId !== undefined)
         .map(s => s.managerId as string)
     )];
-    const presenceToken = createPresenceToken(callerOid, sponsorIds, managerIds);
+    const presenceToken = createPresenceToken(
+      callerOid, sponsorIds, managerIds, activeSponsors.map(s => s.id)
+    );
     if (presenceToken !== undefined) result.presenceToken = presenceToken;
 
     return jsonResponse(result, 200, request, correlationId);
@@ -2348,6 +2378,62 @@ app.http('getPhoto', {
   handler: safeGetPhoto,
 });
 
+/**
+ * Lets getAddressMap read the address of `userId` only where getGuestSponsors
+ * would return it to this caller: an active sponsor, never a manager and
+ * never a sponsor the response withheld. That is narrower than the photo
+ * check (authorizeTargetUser).
+ *
+ * Token path: the presence token's addressIds, the sponsors whose address
+ * the caller already received. Fallback (no secret, or a token issued before
+ * addressIds existed): the caller's direct sponsors from Graph; the address
+ * read then also requires accountEnabled. Returns the 403/503 response, or
+ * undefined when the read may go ahead. Fails closed.
+ */
+async function authorizeAddressTarget(
+  request: HttpRequest,
+  context: InvocationContext,
+  client: Client,
+  correlationId: string,
+  callerOid: string,
+  userId: string
+): Promise<HttpResponseInit | undefined> {
+  const denied = (): HttpResponseInit => {
+    context.warn('getAddressMap: requested userId is not an active sponsor of the caller', {
+      correlationId,
+      callerOid: redactGuid(callerOid),
+      userId: redactGuid(userId),
+    });
+    return jsonErrorResponse(
+      request, 403, correlationId,
+      'Forbidden', 'MAP_ACCESS_DENIED',
+      'The requested user ID is not one of the caller\'s active sponsors', false
+    );
+  };
+
+  const rawToken = request.headers.get('x-presence-token') ?? '';
+  const grant = rawToken ? readPresenceToken(rawToken, callerOid) : undefined;
+  if (grant?.addressIds) return grant.addressIds.has(userId) ? undefined : denied();
+
+  try {
+    const sponsorResponse = await withTimeout(
+      client.api(`/users/${callerOid}/sponsors`).select('id').top(MAX_SPONSORS).get(),
+      getTimeoutMs('SPONSOR_LOOKUP_TIMEOUT_MS', DEFAULT_SPONSOR_LOOKUP_TIMEOUT_MS),
+      'sponsor ID lookup for getAddressMap validation'
+    );
+    const sponsorIds = ((sponsorResponse?.value ?? []) as Array<{ id?: unknown }>).map(u => u.id);
+    return sponsorIds.includes(userId) ? undefined : denied();
+  } catch (err) {
+    context.warn('getAddressMap: sponsor validation lookup failed — denying request', err);
+    return jsonErrorResponse(
+      request, 503, correlationId,
+      'Failed to validate access.', 'MAP_VALIDATION_FAILED',
+      'Unable to validate whether the requested user is one of the caller\'s sponsors',
+      true
+    );
+  }
+}
+
 /** How long the browser may reuse a map response for the same request URL. */
 const ADDRESS_MAP_BROWSER_CACHE_SECONDS = 3600;
 
@@ -2417,16 +2503,14 @@ export async function getAddressMap(
   }
 
   const credential = getAppCredential();
-  const authorized = await authorizeTargetUser(
-    request, context, correlationId, callerOid, userId, 'getAddressMap', credential
-  );
-  if (authorized.response) return authorized.response;
-  const { client } = authorized;
+  const client = getGraphClient(credential);
+  const denial = await authorizeAddressTarget(request, context, client, correlationId, callerOid, userId);
+  if (denial) return denial;
 
   let user: Record<string, unknown> | undefined;
   try {
     user = await withTimeout(
-      client.api(`/users/${userId}`).select(Object.values(GRAPH_ADDRESS_PROPERTY).join(',')).get(),
+      client.api(`/users/${userId}`).select(['accountEnabled', ...Object.values(GRAPH_ADDRESS_PROPERTY)].join(',')).get(),
       getTimeoutMs('SPONSOR_LOOKUP_TIMEOUT_MS', DEFAULT_SPONSOR_LOOKUP_TIMEOUT_MS),
       'address lookup for getAddressMap'
     ) as Record<string, unknown> | undefined;
@@ -2440,7 +2524,20 @@ export async function getAddressMap(
     );
   }
 
-  const query = buildAddressQuery(user ?? {}, fields);
+  // A disabled account is an unavailable sponsor: getGuestSponsors withholds its address.
+  if (user?.accountEnabled !== true) {
+    context.warn('getAddressMap: requested sponsor account is not enabled', {
+      correlationId,
+      userId: redactGuid(userId),
+    });
+    return jsonErrorResponse(
+      request, 403, correlationId,
+      'Forbidden', 'MAP_ACCESS_DENIED',
+      'The requested user ID is not one of the caller\'s active sponsors', false
+    );
+  }
+
+  const query = buildAddressQuery(user, fields);
   if (!query) {
     return jsonErrorResponse(
       request, 404, correlationId,
