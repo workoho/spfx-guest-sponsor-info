@@ -8,22 +8,24 @@ set -euo pipefail
 # Always run from repository root so relative paths resolve reliably.
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-# Resource type data and linter results depend on the Bicep version: an older
-# CLI flags current API versions as unknown (BCP081). CI installs exactly this
-# version (it reads it with --required-version); locally it is the minimum.
-REQUIRED_BICEP_VERSION='0.49.2'
-if [[ "${1:-}" == '--required-version' ]]; then
-  echo "${REQUIRED_BICEP_VERSION}"
-  exit 0
-fi
-
 # shellcheck source=scripts/colors.sh
 source "$(dirname "${BASH_SOURCE[0]}")/colors.sh"
 
-# Prefer a standalone Bicep CLI (e.g. pinned via mise); fall back to the one
+# Resource type data and linter results depend on the Bicep version: an older
+# CLI flags current API versions as unknown (BCP081). mise.toml pins the
+# version, and CI installs exactly that pin through mise; locally the pin is
+# the minimum, so a newer az bicep without mise still passes. The sed reads the
+# one-line form `"aqua:Azure/bicep" = "<version>"`, so the script needs no mise.
+REQUIRED_BICEP_VERSION="$(sed -n 's/^"aqua:Azure\/bicep" *= *"\([^"]*\)".*/\1/p' mise.toml)"
+if [[ -z "${REQUIRED_BICEP_VERSION}" ]]; then
+  echo "${C_RED}✗${C_RST} No ${C_CYN}\"aqua:Azure/bicep\" = \"<version>\"${C_RST} line found in mise.toml."
+  exit 1
+fi
+
+# Prefer the standalone Bicep CLI that mise.toml pins; fall back to the one
 # bundled with Azure CLI. A mise shim with no version configured fails its
-# version command and is skipped. BICEP_CLI=az forces the Azure CLI variant.
-if [[ "${BICEP_CLI:-}" != 'az' ]] && command -v bicep >/dev/null 2>&1 &&
+# version command and is skipped.
+if command -v bicep >/dev/null 2>&1 &&
   version_output="$(bicep --version 2>/dev/null)"; then
   BICEP=(bicep)
   FILE_FLAG=()
@@ -33,7 +35,7 @@ elif command -v az >/dev/null 2>&1 && version_output="$(az bicep version 2>/dev/
   FILE_FLAG=(--file)
 else
   echo "${C_RED}✗${C_RST} No Bicep CLI found (standalone bicep or az bicep)."
-  next_steps "Run ${C_BLD}az bicep install${C_RST} and retry ${C_BLD}npm run lint:bicep${C_RST}."
+  next_steps "Run ${C_BLD}mise install${C_RST} and retry ${C_BLD}npm run lint:bicep${C_RST}."
   exit 1
 fi
 
@@ -43,7 +45,7 @@ bicep_version="$(grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' <<<"${version_output}" | head
 if [[ -z "${bicep_version}" ]] ||
   [[ "$(printf '%s\n%s\n' "${REQUIRED_BICEP_VERSION}" "${bicep_version}" | sort -V | head -n 1)" != "${REQUIRED_BICEP_VERSION}" ]]; then
   echo "${C_RED}✗${C_RST} Bicep CLI ${C_CYN}${bicep_version:-unknown}${C_RST} is older than ${C_CYN}${REQUIRED_BICEP_VERSION}${C_RST}."
-  next_steps "Run ${C_BLD}az bicep install --version v${REQUIRED_BICEP_VERSION}${C_RST} (or ${C_BLD}az bicep upgrade${C_RST})."
+  next_steps "Run ${C_BLD}mise install${C_RST} (or ${C_BLD}az bicep install --version v${REQUIRED_BICEP_VERSION}${C_RST})."
   exit 1
 fi
 

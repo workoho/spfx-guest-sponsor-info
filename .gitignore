@@ -64,3 +64,6 @@ website/Gemfile.lock
 
 # APM dependencies
 apm_modules/
+
+# A machine that cannot install a mise.toml pin holds an older one here.
+mise.local.toml

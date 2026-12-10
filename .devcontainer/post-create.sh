@@ -143,17 +143,16 @@ if command -v delta &>/dev/null; then
   git config --global delta.line-numbers true
 fi
 
-# Install/upgrade the Bicep CLI through the Azure CLI.
-# 'az bicep install' is idempotent and always fetches the latest release,
-# so the version is up to date on every container rebuild — no stale binary
-# baked into the image. Azure CLI is installed as a devcontainer feature and
-# therefore not available during the Dockerfile build; this is the right hook.
-# az bicep resolves downloads through aka.ms
+# Install the Bicep CLI through the Azure CLI, at the version mise.toml pins
+# (scripts/lint-bicep.sh reads the same line). Azure CLI is installed as a
+# devcontainer feature and therefore not available during the Dockerfile
+# build; this is the right hook. az bicep resolves downloads through aka.ms.
 # Redirect stdout so the noisy "already installed" line does not interleave
 # with the final summary block that follows.
-if ! try_net aka.ms az bicep install >/dev/null; then
+bicep_pin="$(sed -n 's/^"aqua:Azure\/bicep" *= *"\([^"]*\)".*/\1/p' mise.toml)"
+if ! try_net aka.ms az bicep install --version "v${bicep_pin}" >/dev/null; then
   warn "Bicep CLI installation skipped — network unavailable?" \
-    "Run 'az bicep install' once the network is available."
+    "Run 'az bicep install --version v${bicep_pin}' once the network is available."
 fi
 
 # Pre-fetch external Bicep extensions used by the infra template so editor
