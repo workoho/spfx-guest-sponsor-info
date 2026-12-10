@@ -1,6 +1,7 @@
 /**
  * Characterization tests for the authorization gate of the HTTP endpoints
- * that act on behalf of a caller: getGuestSponsors, getPresence and getPhoto.
+ * that act on behalf of a caller: getGuestSponsors, getPresence, getPhoto and
+ * getAddressMap.
  *
  * The tests drive the exported handlers end to end, so they pin observable
  * behaviour (status, reasonCode, whether Microsoft Graph is reached, which
@@ -76,14 +77,16 @@ const CONTROLLED_ENV = [
   'RATE_LIMIT_ENABLED',
   'PRESENCE_TOKEN_SECRET',
   'CORS_ALLOWED_ORIGIN',
+  'AZURE_MAPS_CLIENT_ID',
 ] as const;
 
-type EndpointName = 'getGuestSponsors' | 'getPresence' | 'getPhoto';
+type EndpointName = 'getGuestSponsors' | 'getPresence' | 'getPhoto' | 'getAddressMap';
 
 const ENDPOINTS: { name: EndpointName; query: string }[] = [
   { name: 'getGuestSponsors', query: '' },
   { name: 'getPresence', query: `?ids=${SPONSOR_OID}` },
   { name: 'getPhoto', query: `?userId=${SPONSOR_OID}` },
+  { name: 'getAddressMap', query: `?userId=${SPONSOR_OID}&fields=city,country` },
 ];
 
 interface IClaim { typ: string; val: string }
@@ -163,6 +166,8 @@ beforeEach(() => {
   for (const name of CONTROLLED_ENV) delete process.env[name];
   process.env.TENANT_ID = TENANT_ID;
   process.env.ALLOWED_AUDIENCE = API_CLIENT_ID;
+  // Made-up Maps account ID: getAddressMap answers 404 before Graph without one.
+  process.env.AZURE_MAPS_CLIENT_ID = '66666666-6666-4666-8666-666666666666';
 });
 
 afterAll(() => {
@@ -312,7 +317,7 @@ describe.each(ENDPOINTS.map(e => e.name))('%s authorization', endpoint => {
       expect(limited.status).toBe(429);
       expect(reasonCodeOf(limited)).toBe('AUTH_RATE_LIMITED');
       expect(limited.headers).toEqual(expect.objectContaining({ 'Retry-After': expect.any(String) }));
-      expect(otherStatuses).toEqual([401, 401]);
+      expect(otherStatuses).toEqual(Array(ENDPOINTS.length - 1).fill(401));
       expectGraphNotReached(harness);
     });
   });
@@ -429,6 +434,14 @@ describe('MOCK_MODE on the local development host', () => {
     expect(harness.graphClient.initWithMiddleware).toHaveBeenCalled();
   });
 
+  it('getAddressMap has no demo data and still goes to Graph', async () => {
+    const harness = await loadHarness();
+
+    await harness.call('getAddressMap', { 'x-dev-user-oid': CALLER_OID });
+
+    expect(harness.graphClient.initWithMiddleware).toHaveBeenCalled();
+  });
+
   it('still requires a caller', async () => {
     const harness = await loadHarness();
 
@@ -447,6 +460,7 @@ describe('Graph credential', () => {
     await harness.call('getGuestSponsors', easyAuthHeaders());
     await harness.call('getPresence', easyAuthHeaders());
     await harness.call('getPhoto', easyAuthHeaders());
+    await harness.call('getAddressMap', easyAuthHeaders());
 
     expect(harness.identity.ManagedIdentityCredential).toHaveBeenCalledTimes(1);
     expect(harness.identity.DefaultAzureCredential).not.toHaveBeenCalled();
