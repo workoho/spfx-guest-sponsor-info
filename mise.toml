@@ -54,3 +54,13 @@ if [ -z "$token" ]; then
 fi
 RENOVATE_GITHUB_COM_TOKEN="$token" renovate --platform=local --dry-run=lookup
 '''
+
+# Microsoft's SBOM tool, which release.yml runs to describe the Function
+# package. A task tool, so `mise install` never fetches its 80 MB; mise.lock
+# holds its checksum, because microsoft/sbom-tool publishes no checksum file
+# and no attestation, and its releases are mutable. Arguments after `--` go to
+# sbom-tool. It has no linux-arm64 build.
+[tasks.sbom-tool]
+description = "Run Microsoft's SBOM tool; arguments after -- go to sbom-tool"
+tools = { "github:microsoft/sbom-tool" = "4.1.5" }
+run = "sbom-tool"

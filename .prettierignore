@@ -11,6 +11,8 @@ node_modules/
 # Lockfiles — reformatting these creates noise in diffs
 package-lock.json
 azure-function/package-lock.json
+# mise.lock holds a digest of these; a reformat breaks it
+.mise/
 
 # TypeScript and SCSS are handled by ESLint and Stylelint respectively
 **/*.ts
