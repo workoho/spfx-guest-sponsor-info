@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Julian Pawlowski <https://github.com/jpawlowski>
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 
-import { AadHttpClient } from '@microsoft/sp-http';
+import { AadHttpClient, HttpClientResponse } from '@microsoft/sp-http';
 import { ISponsor } from './ISponsor';
 
 /** Result returned by getSponsorsViaProxy. */
@@ -145,6 +145,22 @@ export async function getSponsorsViaProxy(
 }
 
 /**
+ * GET against the Function, sending the signed presence token when there is
+ * one so the Function can authorize the target user without a Graph call.
+ */
+function getWithPresenceToken(
+  aadHttpClient: AadHttpClient,
+  url: string,
+  presenceToken: string | undefined
+): Promise<HttpClientResponse> {
+  return aadHttpClient.get(
+    url,
+    AadHttpClient.configurations.v1,
+    presenceToken ? { headers: { 'X-Presence-Token': presenceToken } } : undefined
+  );
+}
+
+/**
  * Fetches presence for a list of user IDs via the Azure Function proxy.
  *
  * The proxy calls Graph with application permissions (Managed Identity), which
@@ -173,11 +189,7 @@ export async function getPresencesViaProxy(
   try {
     const params = new URLSearchParams({ ids: userIds.join(',') });
     const url = `${presenceUrl}?${params.toString()}`;
-    const headers: Record<string, string> = {};
-    if (presenceToken) headers['X-Presence-Token'] = presenceToken;
-    const response = await aadHttpClient.get(url, AadHttpClient.configurations.v1,
-      Object.keys(headers).length > 0 ? { headers } : undefined
-    );
+    const response = await getWithPresenceToken(aadHttpClient, url, presenceToken);
     if (!response.ok) return { map }; // fail-open: preserve existing presence data
     const data = await response.json() as {
       presences?: Array<{ id: string; availability?: string; activity?: string }>;
@@ -229,13 +241,7 @@ export function loadManagerPhotosViaProxy(
     try {
       const params = new URLSearchParams({ userId: sponsor.managerId });
       const url = `${photoUrl}?${params.toString()}`;
-      const headers: Record<string, string> = {};
-      if (presenceToken) headers['X-Presence-Token'] = presenceToken;
-      const response = await aadHttpClient.get(
-        url,
-        AadHttpClient.configurations.v1,
-        Object.keys(headers).length > 0 ? { headers } : undefined
-      );
+      const response = await getWithPresenceToken(aadHttpClient, url, presenceToken);
       if (!response.ok) {
         onUpdate(sponsor.id, undefined);
         return;
@@ -293,13 +299,7 @@ export function getAddressMapViaProxy(
   if (pending) return pending;
 
   const request = (async (): Promise<string | undefined> => {
-    const headers: Record<string, string> = {};
-    if (presenceToken) headers['X-Presence-Token'] = presenceToken;
-    const response = await aadHttpClient.get(
-      url,
-      AadHttpClient.configurations.v1,
-      Object.keys(headers).length > 0 ? { headers } : undefined
-    );
+    const response = await getWithPresenceToken(aadHttpClient, url, presenceToken);
     if (response.ok) {
       const data = await response.json() as { mapUrl?: unknown };
       // Only a PNG data URL may reach the <img src>.

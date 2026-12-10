@@ -81,7 +81,6 @@ module.exports = {
   CopyCityAriaLabel: 'Copy city',
   CopyCountryAriaLabel: 'Copy country',
 
-  ShowAddressMapFieldLabel: 'Show address map preview',
   ShowAddressMapFieldLabel: 'Show inline map preview',
   MapProviderModeAutoLabel: 'Auto mode (recommended)',
   MapProviderModeManualLabel: 'Manual (same for all devices)',

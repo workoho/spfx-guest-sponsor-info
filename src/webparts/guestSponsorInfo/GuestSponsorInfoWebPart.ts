@@ -121,15 +121,9 @@ export interface IGuestSponsorInfoWebPartProps {
   /**
    * Show the inline address map preview. The Guest Sponsor API renders it with
    * its managed identity. Preset to true for new instances (manifest);
-   * existing instances are migrated from azureMapsSubscriptionKey in onInit.
+   * instances stored before data version 1.1 are migrated in onAfterDeserialize.
    */
   showAddressMap?: boolean;
-  /**
-   * Legacy: the Azure Maps key that versions before the Function proxy sent
-   * from the browser. Read once in onInit to migrate showAddressMap, then
-   * removed, so the next save drops it from the page.
-   */
-  azureMapsSubscriptionKey?: string;
   /** Map provider mode: 'auto' for OS-specific, 'manual' for unified. Default: 'auto'. */
   mapProviderConfigMode?: 'auto' | 'manual' | 'none';
   /** iOS map provider (auto mode). Default: 'apple'. */
@@ -235,21 +229,11 @@ export default class GuestSponsorInfoWebPart extends BaseClientSideWebPart<IGues
         cardLayout: this.properties.cardLayout ?? 'auto',
         cardLayoutAutoThreshold: this.properties.cardLayoutAutoThreshold ?? 3,
         hostTenantId: this.context.pageContext.aadInfo.tenantId.toString(),
-        functionUrl: this.properties.functionUrl
-          ? `https://${this.properties.functionUrl.replace(/^https?:\/\//i, '').replace(/\/$/, '')}/api/getGuestSponsors`
-          : undefined,
-        presenceUrl: this.properties.functionUrl
-          ? `https://${this.properties.functionUrl.replace(/^https?:\/\//i, '').replace(/\/$/, '')}/api/getPresence`
-          : undefined,
-        pingUrl: this.properties.functionUrl
-          ? `https://${this.properties.functionUrl.replace(/^https?:\/\//i, '').replace(/\/$/, '')}/api/ping`
-          : undefined,
-        photoUrl: this.properties.functionUrl
-          ? `https://${this.properties.functionUrl.replace(/^https?:\/\//i, '').replace(/\/$/, '')}/api/getPhoto`
-          : undefined,
-        addressMapUrl: this.properties.functionUrl
-          ? `https://${this.properties.functionUrl.replace(/^https?:\/\//i, '').replace(/\/$/, '')}/api/getAddressMap`
-          : undefined,
+        functionUrl: this._functionEndpoint('getGuestSponsors'),
+        presenceUrl: this._functionEndpoint('getPresence'),
+        pingUrl: this._functionEndpoint('ping'),
+        photoUrl: this._functionEndpoint('getPhoto'),
+        addressMapUrl: this._functionEndpoint('getAddressMap'),
         webPartClientId: this.properties.webPartClientId || undefined,
         aadHttpClient: this._aadHttpClient,
         showBusinessPhones: this.properties.showBusinessPhones ?? true,
@@ -356,14 +340,6 @@ export default class GuestSponsorInfoWebPart extends BaseClientSideWebPart<IGues
     if (this.properties.title === undefined) {
       this.properties.title = strings.TitlePlaceholder;
     }
-    // Instances saved before the map came from the Function showed it only
-    // when a key was entered; keep that choice. The key itself is useless now
-    // (the Maps account no longer accepts keys) and leaves the page on the
-    // next save.
-    if (this.properties.showAddressMap === undefined) {
-      this.properties.showAddressMap = Boolean(this.properties.azureMapsSubscriptionKey?.trim());
-    }
-    delete this.properties.azureMapsSubscriptionKey;
     // Consume the SPFx ThemeProvider service so the FluentProvider can receive the
     // host site's v8-style theme and convert it to a v9 theme via createV9Theme.
     this._themeProvider = this.context.serviceScope.consume(ThemeProvider.serviceKey);
@@ -376,6 +352,16 @@ export default class GuestSponsorInfoWebPart extends BaseClientSideWebPart<IGues
     // and re-render once clients are ready. The React component already shows a
     // shimmer while clients are undefined, so there is no visible flash.
     this._acquireClientsInBackground();
+  }
+
+  /**
+   * HTTPS URL of a Guest Sponsor API endpoint, or undefined while no Function
+   * URL is configured. Accepts the configured host with or without scheme and
+   * trailing slash.
+   */
+  private _functionEndpoint(name: string): string | undefined {
+    const host = this.properties.functionUrl?.replace(/^https?:\/\//i, '').replace(/\/$/, '');
+    return host ? `https://${host}/api/${name}` : undefined;
   }
 
   private _handleThemeChanged = (args: ThemeChangedEventArgs): void => {
@@ -404,13 +390,10 @@ export default class GuestSponsorInfoWebPart extends BaseClientSideWebPart<IGues
    * errors are silently ignored because this is purely informational.
    */
   private _checkGitHubRelease(): void {
-    const functionUrl = this.properties.functionUrl;
+    const releaseCheckUrl = this._functionEndpoint('getLatestRelease');
     const aadHttpClient = this._aadHttpClient;
     // No function configured or client not yet acquired — skip silently.
-    if (!functionUrl || !aadHttpClient) return;
-
-    const releaseCheckUrl =
-      `https://${functionUrl.replace(/^https?:\/\//i, '').replace(/\/$/, '')}/api/getLatestRelease`;
+    if (!releaseCheckUrl || !aadHttpClient) return;
 
     aadHttpClient
       .get(releaseCheckUrl, AadHttpClient.configurations.v1)
@@ -642,8 +625,30 @@ export default class GuestSponsorInfoWebPart extends BaseClientSideWebPart<IGues
     this._unmountReactTree(this.domElement);
   }
 
+  /**
+   * 1.1: the inline map comes from the Function; showAddressMap replaces the
+   * browser-side azureMapsSubscriptionKey.
+   */
   protected get dataVersion(): Version {
-    return Version.parse('1.0');
+    return Version.parse('1.1');
+  }
+
+  protected onAfterDeserialize(
+    deserializedObject: IGuestSponsorInfoWebPartProps & { azureMapsSubscriptionKey?: string },
+    dataVersion: Version
+  ): IGuestSponsorInfoWebPartProps {
+    if (dataVersion.lessThan(Version.parse('1.1'))) {
+      // Instances saved before the map came from the Function showed it only
+      // when a key was entered; keep that choice. The key itself is useless
+      // now (the Maps account no longer accepts keys) and leaves the page on
+      // the next save.
+      const { azureMapsSubscriptionKey, ...properties } = deserializedObject;
+      return {
+        ...properties,
+        showAddressMap: properties.showAddressMap ?? Boolean(azureMapsSubscriptionKey?.trim()),
+      };
+    }
+    return deserializedObject;
   }
 
   protected onPropertyPaneOpened(): void {

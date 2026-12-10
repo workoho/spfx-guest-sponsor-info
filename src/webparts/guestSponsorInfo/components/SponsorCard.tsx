@@ -1378,21 +1378,24 @@ const SponsorCard: React.FC<ISponsorCardProps> = ({
   const [mapLoading, setMapLoading] = React.useState(false);
 
   // The Function reads the address itself; the card only names the fields it
-  // shows, so the map matches the visible address. Joined to a string so the
-  // effect does not re-run on every render.
-  const mapFieldsKey = ([
-    ['street', visibleAddressComponents.streetAddress],
-    ['postalCode', visibleAddressComponents.postalCode],
-    ['city', visibleAddressComponents.city],
-    ['state', visibleAddressComponents.stateOrProvince],
-    ['country', visibleAddressComponents.country],
-  ] as Array<[AddressMapField, string | undefined]>)
-    .filter(([, value]) => Boolean(value))
-    .map(([field]) => field)
-    .join(',');
+  // shows, so the map matches the visible address. Memoized on the shown
+  // values so the effect does not re-run on every render.
+  const shown = visibleAddressComponents;
+  const mapFields = React.useMemo(
+    () => ([
+      ['street', shown.streetAddress],
+      ['postalCode', shown.postalCode],
+      ['city', shown.city],
+      ['state', shown.stateOrProvince],
+      ['country', shown.country],
+    ] as Array<[AddressMapField, string | undefined]>)
+      .filter(([, value]) => Boolean(value))
+      .map(([field]) => field),
+    [shown.streetAddress, shown.postalCode, shown.city, shown.stateOrProvince, shown.country]
+  );
 
   React.useEffect(() => {
-    if (!isActive || !mapFieldsKey || !loadAddressMap) {
+    if (!isActive || mapFields.length === 0 || !loadAddressMap) {
       setMapPreviewUrl(undefined);
       setMapLoading(false);
       return;
@@ -1400,7 +1403,7 @@ const SponsorCard: React.FC<ISponsorCardProps> = ({
 
     let cancelled = false;
     setMapLoading(true);
-    loadAddressMap(sponsor.id, mapFieldsKey.split(',') as AddressMapField[])
+    loadAddressMap(sponsor.id, mapFields)
       .then(url => {
         if (cancelled) return;
         setMapPreviewUrl(url);
@@ -1413,7 +1416,7 @@ const SponsorCard: React.FC<ISponsorCardProps> = ({
       });
 
     return () => { cancelled = true; };
-  }, [isActive, mapFieldsKey, loadAddressMap, sponsor.id]);
+  }, [isActive, mapFields, loadAddressMap, sponsor.id]);
 
   // Delayed expand: the detail sections slide open ~300 ms after the card
   // appears, matching the Microsoft Teams People Card pattern where the header
