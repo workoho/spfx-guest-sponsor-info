@@ -2384,11 +2384,13 @@ app.http('getPhoto', {
  * never a sponsor the response withheld. That is narrower than the photo
  * check (authorizeTargetUser).
  *
- * Token path: the presence token's addressIds, the sponsors whose address
- * the caller already received. Fallback (no secret, or a token issued before
- * addressIds existed): the caller's direct sponsors from Graph; the address
- * read then also requires accountEnabled. Returns the 403/503 response, or
- * undefined when the read may go ahead. Fails closed.
+ * This checks the relation only. Token path: the presence token's
+ * addressIds, the sponsors whose address the caller received. Fallback (no
+ * token, no secret, or a token issued before addressIds existed): the
+ * caller's direct sponsors from Graph. Since the caller can always leave the
+ * token out, getAddressMap also checks the sponsor's own eligibility when it
+ * reads the address. Returns the 403/503 response, or undefined when the read
+ * may go ahead. Fails closed.
  */
 async function authorizeAddressTarget(
   request: HttpRequest,
@@ -2510,7 +2512,9 @@ export async function getAddressMap(
   let user: Record<string, unknown> | undefined;
   try {
     user = await withTimeout(
-      client.api(`/users/${userId}`).select(['accountEnabled', ...Object.values(GRAPH_ADDRESS_PROPERTY)].join(',')).get(),
+      client.api(`/users/${userId}`)
+        .select(['accountEnabled', 'isResourceAccount', 'assignedPlans', ...Object.values(GRAPH_ADDRESS_PROPERTY)].join(','))
+        .get(),
       getTimeoutMs('SPONSOR_LOOKUP_TIMEOUT_MS', DEFAULT_SPONSOR_LOOKUP_TIMEOUT_MS),
       'address lookup for getAddressMap'
     ) as Record<string, unknown> | undefined;
@@ -2524,9 +2528,17 @@ export async function getAddressMap(
     );
   }
 
-  // A disabled account is an unavailable sponsor: getGuestSponsors withholds its address.
-  if (user?.accountEnabled !== true) {
-    context.warn('getAddressMap: requested sponsor account is not enabled', {
+  // The token is optional, so this check is what bounds every request: the
+  // address of a sponsor getGuestSponsors would return under its loosest
+  // filter (sponsorFilter=any, requireUserMailbox=false), which the caller can
+  // ask for. Disabled accounts, resource accounts and sponsors without any
+  // active plan are withheld there, so they are refused here.
+  const eligible = user !== undefined
+    && user.accountEnabled === true
+    && user.isResourceAccount !== true
+    && assignedPlansHaveAny(user.assignedPlans);
+  if (!eligible) {
+    context.warn('getAddressMap: requested sponsor is not an active sponsor', {
       correlationId,
       userId: redactGuid(userId),
     });
@@ -2537,7 +2549,7 @@ export async function getAddressMap(
     );
   }
 
-  const query = buildAddressQuery(user, fields);
+  const query = buildAddressQuery(user ?? {}, fields);
   if (!query) {
     return jsonErrorResponse(
       request, 404, correlationId,

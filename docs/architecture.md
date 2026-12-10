@@ -144,8 +144,8 @@ is not self-scoped — GDPR concern). The function sidesteps all of this.
 - **Scoped follow-up authorization:** `getPresence`, `getPhoto` and `getAddressMap` only serve sponsor
   or manager IDs authorized for the current caller. Preferred path is a short-lived HMAC-signed
   `X-Presence-Token`; fallback is a live sponsor lookup and fail-safe drop or deny behavior.
-  `getAddressMap` is narrower: it serves only the active sponsors whose address the caller already
-  received, never a manager. It takes no address from the browser: it reads the address from Graph,
+  `getAddressMap` is narrower: it serves only the caller's own sponsors whose address
+  `getGuestSponsors` would return, never a manager. It takes no address from the browser: it reads the address from Graph,
   so it cannot be used to geocode arbitrary input.
 - **CORS** restricted to the tenant's SharePoint origin.
 - **No secrets stored;** Managed Identity for Graph, storage and Azure Maps access (RBAC, no keys).

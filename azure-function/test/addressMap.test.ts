@@ -52,7 +52,11 @@ const SPONSOR_ADDRESS = {
 };
 
 /** Graph answers: the caller's sponsor, and the sponsor's address. */
-const graphState: { address: Record<string, unknown>; enabled: boolean } = { address: SPONSOR_ADDRESS, enabled: true };
+/** Graph answers for the sponsor: account state and address. */
+const ACTIVE_ACCOUNT = { accountEnabled: true, isResourceAccount: false, assignedPlans: [{ capabilityStatus: 'Enabled' }] };
+const graphState: { address: Record<string, unknown>; account: Record<string, unknown> } = {
+  address: SPONSOR_ADDRESS, account: ACTIVE_ACCOUNT,
+};
 
 jest.mock('@microsoft/microsoft-graph-client', () => {
   const actual = jest.requireActual('@microsoft/microsoft-graph-client');
@@ -67,7 +71,7 @@ jest.mock('@microsoft/microsoft-graph-client', () => {
               return Promise.resolve({ value: [{ id: SPONSOR_OID }] });
             }
             if (path === `/users/${SPONSOR_OID}` || path === `/users/${MANAGER_OID}`) {
-              return Promise.resolve({ accountEnabled: graphState.enabled, ...graphState.address });
+              return Promise.resolve({ ...graphState.account, ...graphState.address });
             }
             return Promise.resolve({ value: [] });
           };
@@ -118,7 +122,7 @@ beforeEach(() => {
   process.env.LOCAL_DEV_MODE = 'true';
   process.env.AZURE_MAPS_CLIENT_ID = MAPS_CLIENT_ID;
   graphState.address = SPONSOR_ADDRESS;
-  graphState.enabled = true;
+  graphState.account = ACTIVE_ACCOUNT;
   fetchMock = jest.spyOn(global, 'fetch');
 });
 
@@ -299,14 +303,31 @@ describe('getAddressMap', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('refuses a disabled sponsor, whose address getGuestSponsors withholds', async () => {
-    graphState.enabled = false;
+  it.each([
+    ['a disabled account', { ...ACTIVE_ACCOUNT, accountEnabled: false }],
+    ['a resource account', { ...ACTIVE_ACCOUNT, isResourceAccount: true }],
+    ['an account without an active plan', { ...ACTIVE_ACCOUNT, assignedPlans: [{ capabilityStatus: 'Deleted' }] }],
+  ])('refuses %s, whose address getGuestSponsors withholds', async (_label, account) => {
+    graphState.account = account;
     const call = await loadEndpoint();
 
     const response = await call(`?userId=${SPONSOR_OID}&fields=city`);
 
     expect(response.status).toBe(403);
     expect(bodyOf(response).reasonCode).toBe('MAP_ACCESS_DENIED');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('applies the account check on the token path too', async () => {
+    process.env.PRESENCE_TOKEN_SECRET = TOKEN_SECRET;
+    graphState.account = { ...ACTIVE_ACCOUNT, isResourceAccount: true };
+    const call = await loadEndpoint();
+
+    const response = await call(`?userId=${SPONSOR_OID}&fields=city`, {
+      'x-presence-token': presenceToken({ ids: [SPONSOR_OID], addressIds: [SPONSOR_OID] }),
+    });
+
+    expect(response.status).toBe(403);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
