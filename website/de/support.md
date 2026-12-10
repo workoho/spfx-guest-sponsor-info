@@ -46,7 +46,7 @@ es gibt keine garantierte Reaktionszeit und kein Service-Level-Agreement.
 
 Vor dem Eröffnen eines Issues empfehlen wir:
 
-- [Setup-Anleitung](/de/setup/)
+- [Installation](/de/install/) und [Setup-Referenz](/de/setup/)
   für häufige Konfigurationsschritte zu prüfen
 - [Datenschutz](/de/privacy/)
   und [Telemetrie](/de/telemetry/) zu prüfen, wenn es um Microsoft Graph-
@@ -67,7 +67,7 @@ Für zuverlässigen, priorisierten Support und direkte Unterstützung bietet
 Workoho professionelle Dienstleistungen an:
 
 Wenn Sie die Lösung intern noch bewerten, hilft es oft, zuerst
-[Setup-Anleitung](/de/setup/), [Datenschutz](/de/privacy/) und
+[Setup-Referenz](/de/setup/), [Datenschutz](/de/privacy/) und
 [Telemetrie](/de/telemetry/) zu lesen, damit technische,
 Compliance- und Betriebsfragen sauber getrennt sind.
 

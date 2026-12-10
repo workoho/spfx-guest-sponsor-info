@@ -27,8 +27,8 @@ hero:
     Sponsoren sind. Guest Sponsor Info bringt Sponsoren,
     Ersatz-Sponsoren und Kontaktwege direkt auf diese Seite — und sagt
     ehrlich, was bereits möglich ist und was noch nicht.
-  cta_primary: Features entdecken
-  cta_secondary: Warum?
+  cta_install: Installation
+  cta_features: Features entdecken
   illustration_alt: >-
     Illustration mit Sponsor-Kontaktkarten, die sich mit einem Gastbenutzer verbinden
   badge_languages: 17 Sprachen
@@ -339,7 +339,7 @@ footer:
   source_code: Source Code
   docs: Dokumentation
   install: Installation
-  deployment: Setup-Anleitung
+  deployment: Setup-Referenz
   landing_page: Landingpage-Ideen
   sponsor_vs_inviter: Sponsor vs. Einladender
   operations: Operations

@@ -26,8 +26,8 @@ hero:
     Guest Sponsor Info puts sponsors, backup sponsors, and contact paths
     directly on that page — and is honest about what they can and can't
     do yet.
-  cta_primary: Explore Features
-  cta_secondary: Why?
+  cta_install: Install
+  cta_features: Explore Features
   illustration_alt: >-
     Illustration showing sponsor contact cards connecting to a guest user
   badge_languages: 17 Languages
@@ -315,7 +315,7 @@ footer:
   source_code: Source Code
   docs: Documentation
   install: Install
-  deployment: Setup guide
+  deployment: Setup reference
   landing_page: Landing Page Ideas
   sponsor_vs_inviter: Sponsor vs Inviter
   operations: Operations

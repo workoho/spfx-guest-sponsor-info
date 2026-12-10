@@ -8,10 +8,12 @@ description: >-
   package from GitHub, add it to SharePoint, deploy the Guest Sponsor API to
   Azure, and connect the web part on your landing page.
 lead: >-
-  Three parts, about an hour in total: put the web part into SharePoint,
-  deploy the Guest Sponsor API to Azure, and connect the two on your guest
-  landing page.
+  One way to install, in numbered steps, for SharePoint administrators who
+  are not developers. Three parts, about an hour in total.
 ---
+
+This page leaves out the alternatives and the reasons behind each step.
+Both are in the [Setup Reference]({{ '/en/setup/' | relative_url }}).
 
 ## Before you start
 
@@ -172,7 +174,7 @@ out.
 ## More detail
 
 This page shows one way to install. The
-[setup guide]({{ '/en/setup/' | relative_url }}) explains the choices behind
+[Setup Reference]({{ '/en/setup/' | relative_url }}) explains the choices behind
 each step and the alternatives, such as a site collection app catalog
 instead of the Public CDN, deploying from a Privileged Access Workstation,
 or the exact Azure roles for a least-privilege rollout.

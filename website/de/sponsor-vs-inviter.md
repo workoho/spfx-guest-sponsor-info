@@ -105,10 +105,10 @@ Einladungs-Mail ist, sondern der aktuelle zuständige Kontakt im Tenant.
 <div class="doc-cta-box">
   <div>
     <p class="doc-cta-title">Die Sponsor-Beziehung bewusst sichtbar machen</p>
-    <p class="doc-cta-sub">Starten Sie mit dem Warum oder gehen Sie direkt ins Setup.</p>
+    <p class="doc-cta-sub">Starten Sie mit dem Warum oder gehen Sie direkt zur Installation.</p>
   </div>
   <div class="doc-cta-actions">
     <a href="{{ '/de/why/' | relative_url }}" class="btn btn-outline">Warum dieses Web Part?</a>
-    <a href="{{ '/de/setup/' | relative_url }}" class="btn btn-teal">Setup-Anleitung</a>
+    <a href="{{ '/de/install/' | relative_url }}" class="btn btn-teal">Installation</a>
   </div>
 </div>

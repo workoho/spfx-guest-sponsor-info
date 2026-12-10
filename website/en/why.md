@@ -205,7 +205,7 @@ EasyLife 365 Collaboration.
     <p class="doc-cta-sub">The built-in Setup Wizard guides you through the rest.</p>
   </div>
   <div class="doc-cta-actions">
-    <a href="{{ '/en/setup/' | relative_url }}" class="btn btn-teal">Setup Guide</a>
+    <a href="{{ '/en/install/' | relative_url }}" class="btn btn-teal">Install</a>
     <a href="{{ '/en/features/' | relative_url }}" class="btn btn-outline">Explore Features</a>
   </div>
 </div>

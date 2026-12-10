@@ -1,18 +1,25 @@
 ---
 layout: doc
 lang: en
-title: Setup Guide
+title: Setup Reference
 permalink: /en/setup/
 description: >-
-  Step-by-step setup guide for a SharePoint guest landing page with Guest
-  Sponsor Info and the Guest Sponsor API — Azure setup, SharePoint guest
-  access, and sponsor visibility.
+  Setup reference for Guest Sponsor Info and the Guest Sponsor API: the
+  reasons behind each install step, the alternatives, the exact Azure and
+  Entra roles, and how to plan the SharePoint guest landing page.
 lead: >-
-  Implementation guide for SharePoint and Azure administrators who want
-  cleaner guest onboarding, reliable SharePoint guest access, and visible
-  sponsors on the landing page.
+  The background to every step on the Install page, plus the alternatives:
+  a site collection app catalog instead of the Public CDN, PnP PowerShell,
+  least-privilege Azure roles, deployment from a Privileged Access
+  Workstation, and planning the landing page itself.
 github_doc: deployment.md
 ---
+
+> [!TIP]
+> **Installing for the first time?** The
+> [Install page]({{ '/en/install/' | relative_url }}) takes you through one
+> path in numbered steps. Come back here when you need the reasons behind a
+> step or a different way to do it.
 
 ## Overview
 
@@ -151,11 +158,6 @@ See also:
 - [Plan, build, and launch a SharePoint home site](https://learn.microsoft.com/viva/connections/home-site-plan)
 
 ### Install the web part package
-
-> [!TIP]
-> Looking for the short version? The [Install page]({{ '/en/install/' | relative_url }})
-> walks through one installation path step by step. This guide explains the
-> choices behind it.
 
 The web part is distributed as a release package on GitHub, not through the
 Microsoft commercial marketplace. Each release carries

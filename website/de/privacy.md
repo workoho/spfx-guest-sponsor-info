@@ -34,7 +34,7 @@ und Azure Tenant-Grenzen statt.
 
 Wenn Sie speziell nach Azure-Nutzungszuordnung und Opt-out suchen, lesen Sie
 die Seite [Telemetrie](/de/telemetry/). Für die operativen Schritte der
-Bereitstellung lesen Sie die [Setup-Anleitung](/de/setup/).
+Bereitstellung lesen Sie die [Setup-Referenz](/de/setup/).
 
 ## Grundprinzipien
 

@@ -220,7 +220,7 @@ Collaboration.
     <p class="doc-cta-sub">Der integrierte Setup-Assistent führt Sie durch den Rest.</p>
   </div>
   <div class="doc-cta-actions">
-    <a href="{{ '/de/setup/' | relative_url }}" class="btn btn-teal">Installationsanleitung</a>
+    <a href="{{ '/de/install/' | relative_url }}" class="btn btn-teal">Installation</a>
     <a href="{{ '/de/features/' | relative_url }}" class="btn btn-outline">Features entdecken</a>
   </div>
 </div>

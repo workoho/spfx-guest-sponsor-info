@@ -8,10 +8,12 @@ description: >-
   GitHub laden, in SharePoint hinzufügen, die Guest Sponsor API in Azure
   bereitstellen und das Web Part auf der Landingpage verbinden.
 lead: >-
-  Drei Teile, zusammen etwa eine Stunde: das Web Part in SharePoint
-  bereitstellen, die Guest Sponsor API in Azure einrichten und beides auf
-  Ihrer Gast-Landingpage verbinden.
+  Ein Installationsweg in nummerierten Schritten, für SharePoint-Admins ohne
+  Entwicklungshintergrund. Drei Teile, zusammen etwa eine Stunde.
 ---
+
+Alternativen und die Gründe hinter den einzelnen Schritten stehen nicht
+hier, sondern in der [Setup-Referenz]({{ '/de/setup/' | relative_url }}).
 
 ## Bevor Sie anfangen
 
@@ -183,7 +185,7 @@ erschienen ist.
 ## Weitere Details
 
 Diese Seite zeigt einen Weg der Installation. Die
-[Setup-Anleitung]({{ '/de/setup/' | relative_url }}) erklärt die
+[Setup-Referenz]({{ '/de/setup/' | relative_url }}) erklärt die
 Entscheidungen hinter jedem Schritt und die Alternativen, etwa einen
 App-Katalog auf Websitesammlungsebene statt des Public CDN, die
 Bereitstellung von einer Privileged Access Workstation oder die genauen

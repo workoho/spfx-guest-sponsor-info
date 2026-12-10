@@ -44,8 +44,8 @@ no guaranteed response time or service-level agreement.
 
 Before opening an issue, please:
 
-- Review the [Setup Guide](/en/setup/)
-  for common configuration steps
+- Review the [Install page](/en/install/) and the
+  [Setup Reference](/en/setup/) for common configuration steps
 - Review the [Privacy Policy](/en/privacy/)
   and [Telemetry page](/en/telemetry/) if your question is about Microsoft
   Graph permissions, data handling, or Azure usage attribution
@@ -65,7 +65,7 @@ For reliable, prioritized support and hands-on assistance, Workoho offers
 professional services:
 
 If you are still evaluating the solution internally, it often helps to review
-the [Setup Guide](/en/setup/), [Privacy Policy](/en/privacy/), and
+the [Setup Reference](/en/setup/), [Privacy Policy](/en/privacy/), and
 [Telemetry page](/en/telemetry/) first so technical, compliance, and
 operations questions are separated cleanly.
 

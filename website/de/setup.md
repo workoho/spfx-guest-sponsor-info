@@ -1,18 +1,25 @@
 ---
 layout: doc
 lang: de
-title: Setup-Anleitung
+title: Setup-Referenz
 permalink: /de/setup/
 description: >-
-  Schritt-für-Schritt-Anleitung für eine SharePoint-Gast-Landingpage mit
-  Guest Sponsor Info und der Guest Sponsor API — Azure-Setup,
-  SharePoint-Gastzugriff und Sponsor-Sichtbarkeit.
+  Setup-Referenz für Guest Sponsor Info und die Guest Sponsor API: die
+  Gründe hinter jedem Installationsschritt, die Alternativen, die genauen
+  Azure- und Entra-Rollen und die Planung der SharePoint-Gast-Landingpage.
 lead: >-
-  Umsetzungsleitfaden für SharePoint- und Azure-Administratoren, die ein
-  saubereres Gäste-Onboarding, verlässlichen SharePoint-Gastzugriff und
-  sichtbare Sponsoren auf der Landingpage wollen.
+  Die Hintergründe zu jedem Schritt der Installationsseite, dazu die
+  Alternativen: ein App-Katalog auf Websitesammlungsebene statt des Public
+  CDN, PnP PowerShell, Azure-Rollen mit minimalen Rechten, die Bereitstellung
+  von einer Privileged Access Workstation und die Planung der Landingpage.
 github_doc: deployment.md
 ---
+
+> [!TIP]
+> **Sie installieren zum ersten Mal?** Die Seite
+> [Installation]({{ '/de/install/' | relative_url }}) führt Sie in
+> nummerierten Schritten durch einen Weg. Kommen Sie hierher zurück, wenn Sie
+> die Gründe für einen Schritt oder einen anderen Weg brauchen.
 
 ## Übersicht
 
@@ -160,12 +167,6 @@ Siehe auch:
 - [Plan, build, and launch a SharePoint home site](https://learn.microsoft.com/viva/connections/home-site-plan)
 
 ### Web-Part-Paket installieren
-
-> [!TIP]
-> Sie suchen die Kurzfassung? Die Seite
-> [Installation]({{ '/de/install/' | relative_url }}) führt Schritt für
-> Schritt durch einen Installationsweg. Diese Anleitung erklärt die
-> Entscheidungen dahinter.
 
 Das Web Part wird als Release-Paket auf GitHub verteilt, nicht über den
 Microsoft Commercial Marketplace. Jedes Release enthält
