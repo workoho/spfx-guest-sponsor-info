@@ -89,6 +89,9 @@
 .PARAMETER SkipGraphRoleAssignments
     Defer Microsoft Graph app role assignments to setup-graph-permissions.ps1.
     Requires Privileged Role Administrator. Default: false (assign now).
+    The summary names the setup-graph-permissions.ps1 next to this script, or
+    the download from the release in version.json. The script stops before
+    deploying when neither is available.
 
 .PARAMETER PreflightOnly
     Install/check required tools, sign in, collect deployment settings, and
@@ -1466,7 +1469,28 @@ function Get-SetupGraphPermissionsScriptReference {
     return "https://raw.githubusercontent.com/workoho/spfx-guest-sponsor-info/$_installerRef/azure-function/infra/setup-graph-permissions.ps1"
   }
 
-  return "$_releaseBaseUrl/latest/download/setup-graph-permissions.ps1"
+  # Pin to the release this template belongs to, the same source main.bicep
+  # uses for the Function package. Never fall back to releases/latest: that
+  # redirect moves with every release and may not match this template.
+  $_versionFile = Join-Path $PSScriptRoot 'version.json'
+  $_templateVersion = $null
+  if (Test-Path $_versionFile) {
+    try {
+      $_templateVersion = (Get-Content -Path $_versionFile -Raw -Encoding utf8 | ConvertFrom-Json).version
+    }
+    catch {
+      Write-Verbose "Could not read template version from ${_versionFile}: $_"
+    }
+  }
+  if ($_templateVersion -match '^[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.]+)?$') {
+    return "$_releaseBaseUrl/download/v$_templateVersion/setup-graph-permissions.ps1"
+  }
+
+  throw @(
+    "setup-graph-permissions.ps1 is not next to deploy-azure.ps1 and no template version could be read from $_versionFile.",
+    'Run deploy-azure.ps1 from an extracted infra package or a repository checkout,',
+    'or pass -InstallerVersion with a release tag (for example -InstallerVersion v1.2.3).'
+  ) -join ' '
 }
 
 function Initialize-ResourceGroup {
@@ -2796,6 +2820,9 @@ try {
   Write-Host "  Installer source   : $(Get-InstallerSourceDisplayText)" -ForegroundColor DarkGray
   Write-Host "  Function package   : $(Get-FunctionPackageDisplayText)" -ForegroundColor DarkGray
   Write-Host ''
+  # Resolve before anything is deployed: a missing pinned source fails here,
+  # not in the summary after a successful provision.
+  $script:SetupGraphPermissionsScriptReference = Get-SetupGraphPermissionsScriptReference
   Show-PreflightOverview
 
   # ── Install tools and connect to Azure ────────────────────────────────────
@@ -3650,7 +3677,7 @@ try {
       $_miDisplay = if ($_azdMiOid) { $_azdMiOid } else { 'see Azure portal -> Function App -> Identity' }
       $_ns.Add(('  {0,-28}: {1}' -f 'Managed identity object ID', $_miDisplay))
       $_ns.Add(('  {0,-28}: {1}' -f 'TenantId', $script:TenantId))
-      $_ns.Add(('  {0,-28}: {1}' -f 'If needed, run this script', (Get-SetupGraphPermissionsScriptReference)))
+      $_ns.Add(('  {0,-28}: {1}' -f 'If needed, run this script', $script:SetupGraphPermissionsScriptReference))
       $_ns.Add(('  {0,-28}: {1}' -f 'When to run it', 'if the web part shows permission errors'))
     }
     $_ns.Add('')
