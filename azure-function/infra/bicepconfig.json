@@ -1,5 +1,14 @@
 {
   "extensions": {
     "microsoftGraphV1": "br:mcr.microsoft.com/bicep/extensions/microsoftgraph/v1.0:1.0.0"
+  },
+  "analyzers": {
+    "core": {
+      "rules": {
+        "use-recent-api-versions": { "level": "warning" },
+        "no-hardcoded-location": { "level": "warning" },
+        "explicit-values-for-loc-params": { "level": "warning" }
+      }
+    }
   }
 }
