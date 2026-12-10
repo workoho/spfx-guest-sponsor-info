@@ -15,9 +15,9 @@
     // github-actions manager reads. A pin that belongs to no ecosystem — a
     // release binary a step installs by version — takes the
     // `customManagers:githubActionsVersions` preset and a `# renovate:`
-    // comment above its `<NAME>_VERSION:` env var. The one such pin here,
-    // SBOM_TOOL_VERSION in release.yml, stays manual: its SHA256 has to move
-    // with it, and no manager raises both.
+    // comment above its `<NAME>_VERSION:` env var; this repository has none.
+    // A raise in mise.toml also rewrites mise.lock, which holds each pin's
+    // checksum; the mise manager runs `mise lock` for it.
     // chore(deps), as the Dependabot history used.
     ':semanticCommitTypeAll(chore)',
   ],
