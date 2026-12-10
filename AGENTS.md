@@ -128,6 +128,7 @@ npm run fix         # Auto-correct formatting
 npm run lint:ts     # TypeScript only
 npm run lint:loc    # Locale .js files (Prettier + syntax + key-order check)
 npm test            # Jest + coverage
+npm run test:func   # Azure Function tests (needs npm ci --prefix azure-function)
 npm start           # Dev server with hot-reload
 npm run build       # Full production build + packaging
 ```
@@ -188,6 +189,7 @@ remaining issue.
 2. **Lint** → `npm run lint` (full suite — catches anything fix could not resolve)
 3. **Test** → `npm test` (only when logic, components, or services changed —
    skip for docs, config, locale, or style-only changes)
+   For `azure-function/src/**`, run `npm run test:func` as well.
 
 The pre-commit hook (`lint-staged`) already runs targeted fix + lint on staged
 files, so step 1–2 is a safety net more than a strict requirement.
