@@ -90,6 +90,7 @@ jobs:
             bicepconfig.json \
             main.bicep \
             main.parameters.json \
+            version.json \
             entra-auth.bicep \
             resolve-function-app-name.bicep \
             modules \

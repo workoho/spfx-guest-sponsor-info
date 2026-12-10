@@ -49,12 +49,20 @@ param appClientId string
 @description('Application Insights connection string. Pass an empty string when monitoring is disabled.')
 param appInsightsConnectionString string
 
+@description('Name of the Application Insights component in this resource group. Pass an empty string when monitoring is disabled.')
+param appInsightsName string
+
 @description('Resource tags to apply to all resources in this module.')
 param tags object
 
 // ── Derived values ────────────────────────────────────────────────────────────
 
 var appServicePlanName = '${functionAppName}-plan'
+var monitoringEnabled = !empty(appInsightsName)
+// Microsoft-managed "SharePoint Online Web Client Extensibility" app. SPFx
+// AadHttpClient acquires its tokens through this app in every tenant, so it is
+// the only client application EasyAuth accepts (azp/appid claim).
+var sharePointWebClientExtensibilityAppId = '08e18876-6177-487e-b8b5-cf950c1e598c'
 var deploymentContainerName = 'app-package'
 // Storage account names: lowercase, no hyphens, max 24 chars.
 var rawStorageAccountName = toLower(replace(functionAppName, '-', ''))
@@ -64,7 +72,7 @@ var storageAccountName = length(rawStorageAccountName) > 24
 
 // ── Storage Account ───────────────────────────────────────────────────────────
 // Identity-based access only — no shared keys, no connection strings in app settings.
-resource storageAccount 'Microsoft.Storage/storageAccounts@2023-01-01' = {
+resource storageAccount 'Microsoft.Storage/storageAccounts@2026-09-01' = {
   name: storageAccountName
   location: location
   tags: tags
@@ -75,6 +83,10 @@ resource storageAccount 'Microsoft.Storage/storageAccounts@2023-01-01' = {
     minimumTlsVersion: 'TLS1_2'
     allowBlobPublicAccess: false
     allowSharedKeyAccess: false
+    // The portal and tooling default to Entra authorization for data access.
+    defaultToOAuthAuthentication: true
+    // No object replication to or from accounts in other Entra tenants.
+    allowCrossTenantReplication: false
   }
 }
 
@@ -82,21 +94,21 @@ resource storageAccount 'Microsoft.Storage/storageAccounts@2023-01-01' = {
 // Flex Consumption cannot pull a ZIP from a remote URL; the package must live in
 // a blob container. The container is created here; the native OneDeploy
 // extension publishes the actual ZIP into this container during deployment.
-resource blobService 'Microsoft.Storage/storageAccounts/blobServices@2023-01-01' = {
+resource blobService 'Microsoft.Storage/storageAccounts/blobServices@2026-09-01' = {
   parent: storageAccount
   name: 'default'
 }
 
-resource deploymentContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-01-01' = {
+resource deploymentContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2026-09-01' = {
   parent: blobService
   name: deploymentContainerName
   properties: { publicAccess: 'None' }
 }
 
 // ── App Service Plan ──────────────────────────────────────────────────────────
-// FC1 / Flex Consumption (Linux) — requires API version 2023-12-01 or later.
+// FC1 / Flex Consumption (Linux) — requires Microsoft.Web API version 2023-12-01 or later.
 // Not available in all Azure regions: https://aka.ms/flex-region
-resource appServicePlan 'Microsoft.Web/serverfarms@2023-12-01' = {
+resource appServicePlan 'Microsoft.Web/serverfarms@2025-03-01' = {
   name: appServicePlanName
   location: location
   tags: tags
@@ -107,8 +119,14 @@ resource appServicePlan 'Microsoft.Web/serverfarms@2023-12-01' = {
 
 // ── App settings ──────────────────────────────────────────────────────────────
 
-var monitoringAppSettings = !empty(appInsightsConnectionString)
-  ? [{ name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: appInsightsConnectionString }]
+// Telemetry is sent with the app's managed identity (Entra authentication).
+// The Application Insights component has local (key-based) ingestion disabled,
+// so the identity needs Monitoring Metrics Publisher on it (see below).
+var monitoringAppSettings = monitoringEnabled
+  ? [
+      { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: appInsightsConnectionString }
+      { name: 'APPLICATIONINSIGHTS_AUTHENTICATION_STRING', value: 'Authorization=AAD' }
+    ]
   : []
 
 var sharedAppSettings = [
@@ -138,10 +156,17 @@ var easyAuthProperties = {
       enabled: true
       registration: {
         clientId: appClientId
-        openIdIssuer: 'https://sts.windows.net/${tenantId}/'
+        // v2.0 issuer: the app registration requests v2 access tokens
+        // (requestedAccessTokenVersion: 2 in entra-auth.bicep).
+        openIdIssuer: '${environment().authentication.loginEndpoint}${tenantId}/v2.0'
       }
       validation: {
         allowedAudiences: [appClientId]
+        // EasyAuth rejects tokens issued to any other client application
+        // (azp/appid claim) with 403 before the function code runs.
+        defaultAuthorizationPolicy: {
+          allowedApplications: [sharePointWebClientExtensibilityAppId]
+        }
       }
     }
   }
@@ -151,7 +176,7 @@ var easyAuthProperties = {
 }
 
 // ── Function App ─────────────────────────────────────────────────────────────
-resource functionApp 'Microsoft.Web/sites@2023-12-01' = {
+resource functionApp 'Microsoft.Web/sites@2025-03-01' = {
   name: functionAppName
   location: location
   tags: tags
@@ -195,10 +220,25 @@ resource functionApp 'Microsoft.Web/sites@2023-12-01' = {
   }
 }
 
-resource authSettings 'Microsoft.Web/sites/config@2023-12-01' = {
+resource authSettings 'Microsoft.Web/sites/config@2025-03-01' = {
   name: 'authsettingsV2'
   parent: functionApp
   properties: easyAuthProperties
+}
+
+// ── Basic publishing credentials off ─────────────────────────────────────────
+// Code is published only through the ARM OneDeploy extension (Entra-authorized).
+// Username/password access to FTP and the SCM site is never needed.
+resource ftpBasicAuthPolicy 'Microsoft.Web/sites/basicPublishingCredentialsPolicies@2025-03-01' = {
+  parent: functionApp
+  name: 'ftp'
+  properties: { allow: false }
+}
+
+resource scmBasicAuthPolicy 'Microsoft.Web/sites/basicPublishingCredentialsPolicies@2025-03-01' = {
+  parent: functionApp
+  name: 'scm'
+  properties: { allow: false }
 }
 
 // ── Storage role assignments (identity-based, no key) ────────────────────────
@@ -212,6 +252,7 @@ resource authSettings 'Microsoft.Web/sites/config@2023-12-01' = {
 // roleDefinition IDs:
 //   b7e6dc6d-f1e8-4753-8033-0f276bb0955b  Storage Blob Data Owner
 //   0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3  Storage Table Data Contributor
+//   3913510d-42f4-4e42-8a64-420c390055eb  Monitoring Metrics Publisher
 
 var functionAppResourceId = resourceId('Microsoft.Web/sites', functionAppName)
 
@@ -241,11 +282,29 @@ resource storageTableRole 'Microsoft.Authorization/roleAssignments@2022-04-01' =
   }
 }
 
+// Telemetry ingestion with Entra authentication (APPLICATIONINSIGHTS_AUTHENTICATION_STRING).
+resource appInsights 'Microsoft.Insights/components@2020-02-02' existing = if (monitoringEnabled) {
+  name: appInsightsName
+}
+
+resource monitoringMetricsPublisherRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (monitoringEnabled) {
+  scope: appInsights
+  name: guid(appInsights.id, functionAppResourceId, '3913510d-42f4-4e42-8a64-420c390055eb')
+  properties: {
+    roleDefinitionId: subscriptionResourceId(
+      'Microsoft.Authorization/roleDefinitions',
+      '3913510d-42f4-4e42-8a64-420c390055eb'
+    )
+    principalId: functionApp.identity.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
 // ── Native Flex package publish (OneDeploy) ─────────────────────────────────
 // Flex Consumption uses OneDeploy to copy a ready-to-run ZIP from a remote URL
 // into the configured deployment container. This keeps code publishing in the
 // native Microsoft.Web control plane instead of a custom deployment script.
-resource functionAppOneDeploy 'Microsoft.Web/sites/extensions@2022-09-01' = {
+resource functionAppOneDeploy 'Microsoft.Web/sites/extensions@2025-03-01' = {
   parent: functionApp
   name: 'onedeploy'
   dependsOn: [storageBlobRole]

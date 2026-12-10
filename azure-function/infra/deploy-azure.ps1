@@ -57,7 +57,8 @@
 
 .PARAMETER AppVersion
   Advanced override for the Function package version tag. Defaults to
-  "latest" when deploy-azure.ps1 runs directly. When invoked via
+  "latest" when deploy-azure.ps1 runs directly, which resolves to the release
+  this template belongs to (version.json). When invoked via
   install.ps1, the installer usually aligns this with `-Version`.
 
 .PARAMETER Environment
@@ -1689,7 +1690,7 @@ function Get-InstallerSourceDisplayText {
 
 function Get-FunctionPackageDisplayText {
   if ($AppVersion -eq 'latest') {
-    return 'latest release'
+    return 'release matching this template'
   }
 
   return $AppVersion
@@ -3085,7 +3086,7 @@ try {
       Write-Host '  Most deployments should keep the default value.'
       Write-Host '  Set this only when you intentionally want a different published'
       Write-Host '  Function package version than the installer default.'
-      Write-Host '  Use "latest" to always pull the most recent published release.'
+      Write-Host '  "latest" deploys the release that matches this deployment template.'
       Write-Link -Url 'https://github.com/workoho/spfx-guest-sponsor-info/releases' `
         -Text "GitHub releases $_arr workoho/spfx-guest-sponsor-info"
       Write-Host ''

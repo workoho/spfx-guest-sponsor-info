@@ -42,7 +42,7 @@ param maximumFlexInstances string = '10'
 param instanceMemoryMB string = '512'
 
 @metadata({ category: 'Deployment' })
-@description('Function package version to deploy. "latest" (default) = always pull the newest GitHub Release at provisioning time. SemVer without "v" prefix, e.g. "1.4.2" = pin to that specific release. The native Flex OneDeploy publish step re-runs whenever the resolved package URL changes — set it on each redeployment to trigger a code update.')
+@description('Function package version to deploy. "latest" (default) = the release this template belongs to (version.json), so code and infrastructure always come from the same tagged release. SemVer without "v" prefix, e.g. "1.4.2" = pin to that specific release. The native Flex OneDeploy publish step re-runs whenever the resolved package URL changes.')
 param appVersion string = 'latest'
 
 @metadata({ category: 'Deployment' })
@@ -210,13 +210,16 @@ var repositoryUrl = 'https://github.com/workoho/spfx-guest-sponsor-info'
 var docsUrl = 'https://guest-sponsor-info.workoho.cloud'
 var licenseId = 'PolyForm-Shield-1.0.0'
 var baseReleaseUrl = '${repositoryUrl}/releases'
+// Release version of this template, stamped by scripts/set-version.sh.
+var templateReleaseVersion = loadJsonContent('version.json').version
 // Strip a leading 'v' from appVersion so both '1.4.2' and 'v1.4.2' work correctly.
-var normalizedAppVersion = startsWith(appVersion, 'v') ? substring(appVersion, 1) : appVersion
+var requestedAppVersion = startsWith(appVersion, 'v') ? substring(appVersion, 1) : appVersion
+// "latest" resolves to this template's own release instead of GitHub's mutable
+// releases/latest redirect, so a deployment is reproducible from the template.
+var resolvedAppVersion = appVersion == 'latest' ? templateReleaseVersion : requestedAppVersion
 var resolvedPackageUrl = !empty(packageUrl)
   ? packageUrl
-  : appVersion == 'latest'
-      ? '${baseReleaseUrl}/latest/download/released-package.zip'
-      : '${baseReleaseUrl}/download/v${normalizedAppVersion}/released-package.zip'
+  : '${baseReleaseUrl}/download/v${resolvedAppVersion}/released-package.zip'
 var baseBuiltInTags = {
   application: 'guest-sponsor-info'
   'managed-by': 'bicep'
@@ -226,7 +229,7 @@ var baseBuiltInTags = {
   publisher: 'Workoho GmbH'
   license: licenseId
   source: repositoryUrl
-  'package-version': appVersion
+  'package-version': resolvedAppVersion
 }
 var environmentTag = empty(environment)
   ? {}
@@ -255,7 +258,7 @@ var azureMapsName = empty(azureMapsAccountName)
 // intentionally requires a named nested deployment — a Bicep module cannot
 // carry the pid- prefix required for attribution.
 #disable-next-line no-deployments-resources
-resource partnerAttribution 'Microsoft.Resources/deployments@2021-04-01' = if (enableTelemetry) {
+resource partnerAttribution 'Microsoft.Resources/deployments@2026-06-01' = if (enableTelemetry) {
   name: 'pid-18fb4033-c9f3-41fa-a5db-e3a03b012939'
   properties: {
     mode: 'Incremental'
@@ -269,7 +272,7 @@ resource partnerAttribution 'Microsoft.Resources/deployments@2021-04-01' = if (e
 
 // Keep azd-owned resource group tags such as azd-env-name and add the same
 // workload metadata that is applied to the deployed resources.
-resource resourceGroupTags 'Microsoft.Resources/tags@2021-04-01' = {
+resource resourceGroupTags 'Microsoft.Resources/tags@2025-04-01' = {
   name: 'default'
   properties: {
     tags: resourceGroupEffectiveTags
@@ -323,13 +326,17 @@ module functionApp './modules/functionapp.bicep' = {
     maximumFlexInstances: maximumFlexInstancesValue
     instanceMemoryMB: instanceMemoryMBValue
     resolvedPackageUrl: resolvedPackageUrl
-    appVersion: appVersion
+    appVersion: resolvedAppVersion
     tenantId: tenantId
     tenantName: tenantName
     appClientId: appClientId
     appInsightsConnectionString: enableMonitoringEnabled
       #disable-next-line BCP318 // Safe: monitoring module is always deployed when enableMonitoringEnabled=true.
       ? monitoring.outputs.appInsightsConnectionString
+      : ''
+    appInsightsName: enableMonitoringEnabled
+      #disable-next-line BCP318 // Safe: monitoring module is always deployed when enableMonitoringEnabled=true.
+      ? monitoring.outputs.appInsightsName
       : ''
     tags: effectiveTags
   }
@@ -375,8 +382,8 @@ output azureMapsKeyCommand string = deployAzureMapsEnabled
 @description('Name of the Storage Account. For Flex Consumption: this account hosts the deployment container configured on the Function App. Re-run the deployment wizard or use az functionapp deployment source config-zip to publish updated code. For Consumption: the runtime uses this account for trigger state and blob/queue/table operations.')
 output deploymentStorageAccountName string = functionApp.outputs.deploymentStorageAccountName
 
-@description('The function package version deployed. "latest" = newest release at provisioning time; otherwise the pinned SemVer tag without "v" prefix.')
-output deployedAppVersion string = appVersion
+@description('The function package version deployed, as SemVer without "v" prefix. "latest" resolves to the release this template belongs to.')
+output deployedAppVersion string = resolvedAppVersion
 
 @description('The Function App name (auto-generated or explicitly supplied).')
 output functionAppName string = functionApp.outputs.functionAppName

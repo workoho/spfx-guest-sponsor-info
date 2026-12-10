@@ -354,6 +354,18 @@ if [[ -f "azure-function/infra/install.ps1" ]]; then
   echo "${C_GRN}✓${C_RST} azure-function/infra/install.ps1 → ${C_CYN}${VTAG}${C_RST}"
 fi
 
+# Stamp the template release version. main.bicep resolves appVersion "latest"
+# to this version, so the deployed Function package always matches the
+# template instead of following GitHub's mutable releases/latest redirect.
+if [[ -d "azure-function/infra" ]]; then
+  SEMVER="$SEMVER" node -e "
+const fs = require('fs');
+const p  = 'azure-function/infra/version.json';
+fs.writeFileSync(p, JSON.stringify({ version: process.env.SEMVER }, null, 2) + '\\n');
+"
+  echo "${C_GRN}✓${C_RST} azure-function/infra/version.json → ${C_CYN}${SEMVER}${C_RST}"
+fi
+
 SPFX_VER="$SPFX_VER" node -e "
 const fs  = require('fs');
 const ver = process.env.SPFX_VER;
@@ -373,6 +385,9 @@ if [[ "${DO_COMMIT}" == "true" ]]; then
   git add package.json package-lock.json config/package-solution.json
   if [[ -f "azure-function/package.json" ]]; then
     git add azure-function/package.json azure-function/package-lock.json 2>/dev/null || true
+  fi
+  if [[ -f "azure-function/infra/version.json" ]]; then
+    git add azure-function/infra/version.json
   fi
   if [[ -f "azure-function/infra/install.sh" ]]; then
     git add azure-function/infra/install.sh
