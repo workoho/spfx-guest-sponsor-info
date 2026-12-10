@@ -89,9 +89,9 @@
 .PARAMETER SkipGraphRoleAssignments
     Defer Microsoft Graph app role assignments to setup-graph-permissions.ps1.
     Requires Privileged Role Administrator. Default: false (assign now).
-    The summary names the setup-graph-permissions.ps1 next to this script, or
-    the download from the release in version.json. The script stops before
-    deploying when neither is available.
+    The summary names the pinned release download when install.ps1 started
+    this script, otherwise the setup-graph-permissions.ps1 next to it. The
+    script stops before deploying when neither is available.
 
 .PARAMETER PreflightOnly
     Install/check required tools, sign in, collect deployment settings, and
@@ -1454,40 +1454,26 @@ function Get-WebPartClientId {
 }
 
 function Get-SetupGraphPermissionsScriptReference {
-  $_localScript = Join-Path $PSScriptRoot 'setup-graph-permissions.ps1'
-  if (Test-Path $_localScript) {
-    return $_localScript
-  }
-
-  $_releaseBaseUrl = 'https://github.com/workoho/spfx-guest-sponsor-info/releases'
+  # install.ps1 passes -InstallerVersion and deletes its extract directory when
+  # this script returns, so a pinned download outlives the local path there.
   if ($InstallerVersion -and $InstallerVersion -ne 'latest') {
     if ($InstallerVersion -match '^v[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.]+)?$') {
-      return "$_releaseBaseUrl/download/$InstallerVersion/setup-graph-permissions.ps1"
+      return "https://github.com/workoho/spfx-guest-sponsor-info/releases/download/$InstallerVersion/setup-graph-permissions.ps1"
     }
 
     $_installerRef = [System.Uri]::EscapeDataString($InstallerVersion)
     return "https://raw.githubusercontent.com/workoho/spfx-guest-sponsor-info/$_installerRef/azure-function/infra/setup-graph-permissions.ps1"
   }
 
-  # Pin to the release this template belongs to, the same source main.bicep
-  # uses for the Function package. Never fall back to releases/latest: that
-  # redirect moves with every release and may not match this template.
-  $_versionFile = Join-Path $PSScriptRoot 'version.json'
-  $_templateVersion = $null
-  if (Test-Path $_versionFile) {
-    try {
-      $_templateVersion = (Get-Content -Path $_versionFile -Raw -Encoding utf8 | ConvertFrom-Json).version
-    }
-    catch {
-      Write-Verbose "Could not read template version from ${_versionFile}: $_"
-    }
-  }
-  if ($_templateVersion -match '^[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.]+)?$') {
-    return "$_releaseBaseUrl/download/v$_templateVersion/setup-graph-permissions.ps1"
+  $_localScript = Join-Path $PSScriptRoot 'setup-graph-permissions.ps1'
+  if (Test-Path $_localScript) {
+    return $_localScript
   }
 
+  # No releases/latest fallback: that redirect moves with every release and
+  # may not match this template.
   throw @(
-    "setup-graph-permissions.ps1 is not next to deploy-azure.ps1 and no template version could be read from $_versionFile.",
+    'setup-graph-permissions.ps1 is not next to deploy-azure.ps1.',
     'Run deploy-azure.ps1 from an extracted infra package or a repository checkout,',
     'or pass -InstallerVersion with a release tag (for example -InstallerVersion v1.2.3).'
   ) -join ' '
