@@ -4,7 +4,7 @@
 
 import { app, HttpRequest, HttpResponseInit, InvocationContext } from '@azure/functions';
 import { createHmac, randomUUID, timingSafeEqual } from 'crypto';
-import { DefaultAzureCredential } from '@azure/identity';
+import { DefaultAzureCredential, ManagedIdentityCredential, TokenCredential } from '@azure/identity';
 import { Client, GraphError, ResponseType } from '@microsoft/microsoft-graph-client';
 import { TokenCredentialAuthenticationProvider } from '@microsoft/microsoft-graph-client/authProviders/azureTokenCredentials';
 import packageJson from '../package.json';
@@ -200,17 +200,16 @@ let cachedOptionalPermissionsAt = 0;
  * Inspects the JWT access token obtained by the credential to determine
  * which optional application permissions have been granted.
  *
- * In Azure the DefaultAzureCredential resolves to ManagedIdentityCredential;
- * locally it falls back to AzureCliCredential (or EnvironmentCredential when
- * service-principal env vars are set).  Either way getToken() is cached by the
- * Azure Identity SDK, so this call adds no extra network request.
+ * The credential comes from getGraphCredential(): the managed identity in
+ * Azure, developer credentials on the local host.  Either way getToken() is
+ * cached by the Azure Identity SDK, so this call adds no extra network request.
  *
  * The result is stored as a Promise so that concurrent invocations during
  * a cold start share a single in-flight token inspection instead of each
  * starting their own (eliminates the require-atomic-updates race pattern).
  */
 async function detectOptionalPermissions(
-  credential: DefaultAzureCredential,
+  credential: TokenCredential,
   context: InvocationContext
 ): Promise<IOptionalPermissions> {
   // Assign synchronously before any await so concurrent callers share one promise.
@@ -220,6 +219,10 @@ async function detectOptionalPermissions(
     cachedOptionalPermissions = (async (): Promise<IOptionalPermissions> => {
       try {
         const token = await credential.getToken('https://graph.microsoft.com/.default');
+        if (!token) {
+          // The TokenCredential contract allows null; handled like any token failure below.
+          throw new Error('Credential returned no access token for Microsoft Graph');
+        }
         // JWT payload is the second segment, base64url-encoded.
         const payloadJson = Buffer.from(token.token.split('.')[1], 'base64url').toString('utf8');
         const payload = JSON.parse(payloadJson) as { roles?: unknown };
@@ -395,6 +398,41 @@ function isTrue(value: string | undefined): boolean {
   if (!value) return false;
   const v = value.trim().toLowerCase();
   return v === '1' || v === 'true' || v === 'yes' || v === 'on';
+}
+
+/**
+ * True only for a Functions host started locally for development.
+ *
+ * Gates everything that must never run in Azure: skipping the EasyAuth claim
+ * checks, the X-Dev-User-OID header, MOCK_MODE, and developer credentials.
+ *
+ * WEBSITE_SITE_NAME is a read-only variable that the App Service platform sets
+ * for every hosted app, Flex Consumption included, so no app-setting change in
+ * Azure can turn this on. LOCAL_DEV_MODE is the explicit opt-in that
+ * scripts/dev-function.sh sets for the local host.
+ */
+function isLocalDevelopmentHost(): boolean {
+  return !process.env.WEBSITE_SITE_NAME && isTrue(process.env.LOCAL_DEV_MODE);
+}
+
+let graphCredential: TokenCredential | undefined;
+
+/**
+ * Credential for Microsoft Graph application permissions.
+ *
+ * Hosted in Azure it is the app's system-assigned managed identity and nothing
+ * else, so a misconfiguration fails closed instead of silently trying other
+ * credential sources. Only the local development host uses
+ * DefaultAzureCredential (Azure CLI or service-principal environment variables).
+ * One instance per worker lets the SDK reuse its token cache across invocations.
+ */
+function getGraphCredential(): TokenCredential {
+  if (!graphCredential) {
+    graphCredential = isLocalDevelopmentHost()
+      ? new DefaultAzureCredential()
+      : new ManagedIdentityCredential();
+  }
+  return graphCredential;
 }
 
 function getRateLimitConfig(): { enabled: boolean; maxRequests: number; windowMs: number } {
@@ -804,15 +842,16 @@ function validateClientAuthorization(
  * Bearer token.  The function code never sees an unvalidated token.
  *
  * For local development (EasyAuth absent), the OID can be passed via
- * the X-Dev-User-OID header — only accepted when NODE_ENV !== 'production'.
+ * the X-Dev-User-OID header — only accepted on the local development host
+ * (see isLocalDevelopmentHost), never in Azure.
  */
 function resolveCallerOid(request: HttpRequest): string | undefined {
   // EasyAuth sets X-MS-CLIENT-PRINCIPAL-ID to the validated caller OID.
   const easyAuthOid = request.headers.get('x-ms-client-principal-id');
   if (easyAuthOid) return isValidGuid(easyAuthOid) ? easyAuthOid : undefined;
 
-  // Local dev fallback — never accepted in production.
-  if (process.env.NODE_ENV !== 'production') {
+  // Local dev fallback — never accepted in Azure.
+  if (isLocalDevelopmentHost()) {
     const devOid = request.headers.get('x-dev-user-oid');
     if (devOid) return isValidGuid(devOid) ? devOid : undefined;
   }
@@ -1004,9 +1043,9 @@ function jsonErrorResponse(
  * The function reads the caller OID from the X-MS-CLIENT-PRINCIPAL-ID header
  * that EasyAuth sets after validating the Bearer token.
  *
- * DefaultAzureCredential is used to call Microsoft Graph with application
- * permissions.  In Azure it resolves to ManagedIdentityCredential; locally it
- * falls back to Azure CLI or environment-variable credentials.
+ * Microsoft Graph is called with application permissions through the app's
+ * managed identity (getGraphCredential); the local development host uses
+ * Azure CLI or environment-variable credentials instead.
  * No client secrets are stored anywhere.
  */
 export async function getGuestSponsors(
@@ -1086,8 +1125,8 @@ export async function getGuestSponsors(
   }
 
   // Validate the EasyAuth principal belongs to our tenant and API audience.
-  // Skip in development mode unless NODE_ENV is explicitly 'production'.
-  if (process.env.NODE_ENV === 'production') {
+  // Skipped only on the local development host, where EasyAuth is absent.
+  if (!isLocalDevelopmentHost()) {
     const principal = parseEasyAuthPrincipal(request);
     if (!principal) {
       logRejection(context, 'AUTH_PRINCIPAL_MISSING', 'No valid EasyAuth principal header present', {
@@ -1202,8 +1241,8 @@ export async function getGuestSponsors(
   }
 
   // Mock mode — return realistic demo data without Graph credentials.
-  // Only accepted outside production to prevent accidental use.
-  if (process.env.NODE_ENV !== 'production' && isTrue(process.env.MOCK_MODE)) {
+  // Only accepted on the local development host, never in Azure.
+  if (isLocalDevelopmentHost() && isTrue(process.env.MOCK_MODE)) {
     context.log('MOCK_MODE active — returning demo sponsor data');
     const mockResult: ISponsorsResult = {
       activeSponsors: [
@@ -1272,7 +1311,7 @@ export async function getGuestSponsors(
 
   let permissionSnapshot: IOptionalPermissions | undefined;
   try {
-    const credential = new DefaultAzureCredential();
+    const credential = getGraphCredential();
     permissionSnapshot = await detectOptionalPermissions(credential, context);
     const { hasMailboxSettings, hasPresenceReadAll, hasTeamMemberReadAll } = permissionSnapshot;
     const authProvider = new TokenCredentialAuthenticationProvider(credential, {
@@ -1873,7 +1912,7 @@ export async function getPresence(
     );
   }
 
-  if (process.env.NODE_ENV === 'production') {
+  if (!isLocalDevelopmentHost()) {
     const principal = parseEasyAuthPrincipal(request);
     if (!principal) {
       logRejection(context, 'AUTH_PRINCIPAL_MISSING', 'No valid EasyAuth principal header present', {
@@ -1938,7 +1977,7 @@ export async function getPresence(
   }
 
   // Mock mode — return demo presence without Graph credentials.
-  if (process.env.NODE_ENV !== 'production' && isTrue(process.env.MOCK_MODE)) {
+  if (isLocalDevelopmentHost() && isTrue(process.env.MOCK_MODE)) {
     context.log('MOCK_MODE active — returning demo presence data');
     const mockAvailabilities = ['Available', 'Busy', 'Away', 'DoNotDisturb', 'BeRightBack'];
     const presences = ids.map((id, i) => ({
@@ -1953,7 +1992,7 @@ export async function getPresence(
 
   let permissionSnapshot: IOptionalPermissions | undefined;
   try {
-    const credential = new DefaultAzureCredential();
+    const credential = getGraphCredential();
     permissionSnapshot = await detectOptionalPermissions(credential, context);
     const { hasPresenceReadAll } = permissionSnapshot;
 
@@ -2235,7 +2274,7 @@ export async function getPhoto(
     );
   }
 
-  if (process.env.NODE_ENV === 'production') {
+  if (!isLocalDevelopmentHost()) {
     const principal = parseEasyAuthPrincipal(request);
     if (!principal) {
       return jsonErrorResponse(
@@ -2292,7 +2331,7 @@ export async function getPhoto(
     }
   }
 
-  const credential = new DefaultAzureCredential();
+  const credential = getGraphCredential();
   const authProvider = new TokenCredentialAuthenticationProvider(credential, {
     scopes: ['https://graph.microsoft.com/.default'],
   });

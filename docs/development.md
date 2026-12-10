@@ -307,14 +307,15 @@ curl http://localhost:7071/api/getGuestSponsors \
   -H "X-Dev-User-OID: <guest-user-oid>"
 ```
 
-The `X-Dev-User-OID` header is only accepted when `NODE_ENV` is not
-`production` (the dev script sets it to `development`).
+The `X-Dev-User-OID` header is only accepted on a local development host:
+`LOCAL_DEV_MODE=true` (the dev script and `local.settings.json.example` set it)
+and no `WEBSITE_SITE_NAME`, which App Service sets on every hosted app.
 
-The function uses `DefaultAzureCredential` which resolves to:
+The function picks its Microsoft Graph credential by host:
 
-- **In Azure** — Managed Identity (zero-config).
-- **Locally** — Azure CLI (`az login`), or a service principal when
-  `AZURE_CLIENT_ID` / `AZURE_TENANT_ID` / `AZURE_CLIENT_SECRET` are set.
+- **In Azure** — `ManagedIdentityCredential` (system-assigned Managed Identity), nothing else.
+- **Local development host** — `DefaultAzureCredential`: Azure CLI (`az login`), or a
+  service principal when `AZURE_CLIENT_ID` / `AZURE_TENANT_ID` / `AZURE_CLIENT_SECRET` are set.
 
 ### Mock mode (no Azure credentials needed)
 
@@ -326,7 +327,8 @@ for:
 - UI development against a predictable response
 - CI environments or dev containers without Azure credentials
 
-Mock mode is blocked in production (`NODE_ENV=production`).
+Mock mode is accepted only on a local development host (`LOCAL_DEV_MODE=true`) and is
+always blocked in Azure.
 
 ### Connecting the web part to the local function
 

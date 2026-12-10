@@ -49,10 +49,11 @@ identity. The caller OID is read exclusively from the EasyAuth-validated
 
 ### Function → Microsoft Graph (application, via Managed Identity)
 
-No stored credentials. The Function App uses `DefaultAzureCredential` which
-resolves to the system-assigned Managed Identity in Azure. For local
-development it falls back to Azure CLI credentials (`az login`) or
-environment-variable service-principal credentials.
+No stored credentials. In Azure the Function App authenticates with
+`ManagedIdentityCredential` (system-assigned Managed Identity) and nothing
+else. Only the local development host (`LOCAL_DEV_MODE=true`, outside Azure)
+uses `DefaultAzureCredential`, which resolves to Azure CLI credentials
+(`az login`) or environment-variable service-principal credentials.
 
 #### Required
 
@@ -75,24 +76,28 @@ permission produces an error log entry and all sponsor lookups return HTTP 503.
 
 ### Validation checks on every request
 
-In production (`NODE_ENV=production`) the function validates two claims from
-the EasyAuth principal before executing any Graph call:
+In Azure the function always validates three claims from the EasyAuth
+principal before executing any Graph call. No app setting turns these checks
+off; only a local development host skips them (see Local development).
 
 | Claim | Check | Failure code |
 |---|---|---|
 | `tid` | Must match `TENANT_ID` env var | `AUTH_TENANT_MISMATCH` |
 | `aud` | Must match `ALLOWED_AUDIENCE` env var | `AUTH_AUDIENCE_MISMATCH` |
+| `azp` / `appid` | Must be the SharePoint Online Web Client Extensibility app | `AUTH_APPID_MISMATCH` |
 
-This is defence-in-depth on top of EasyAuth's own issuer/audience validation.
+This is defence-in-depth on top of EasyAuth's own validation: the v2.0 issuer,
+the allowed audience, and `allowedApplications`, which rejects tokens issued to
+any other client application with HTTP 403.
 
 ## Security design
 
 | Control | Detail |
 |---|---|
-| **No stored credentials** | DefaultAzureCredential resolves to Managed Identity in Azure; Azure CLI or env vars locally. |
+| **No stored credentials** | `ManagedIdentityCredential` in Azure; Azure CLI or env vars only on the local development host. |
 | **Auth at the perimeter** | EasyAuth rejects unauthenticated requests before function code runs. |
 | **Caller identity from validated header** | OID comes from `X-MS-CLIENT-PRINCIPAL-ID` (set by EasyAuth). Never from the request body or query string. |
-| **Defence-in-depth tenant/audience check** | `tid` and `aud` claims re-validated in code even after EasyAuth passes the request. |
+| **Defence-in-depth claim check** | `tid`, `aud`, and `azp`/`appid` re-validated in code even after EasyAuth passes the request, independent of any app setting. |
 | **GUID validation** | Every OID is validated against a strict GUID regex before being embedded in a Graph API URL. |
 | **CORS** | Restricted to `CORS_ALLOWED_ORIGIN` (the tenant's SharePoint origin). |
 | **Caller OID redacted in logs** | Only the first 8 and last 4 characters are logged. |
@@ -114,7 +119,8 @@ This is defence-in-depth on top of EasyAuth's own issuer/audience validation.
 | `RATE_LIMIT_ENABLED` | | `false` | Enable per-user rate limiting for authenticated callers. |
 | `RATE_LIMIT_MAX_REQUESTS` | | `12` | Max requests per user and endpoint per window when rate limiting is enabled. |
 | `RATE_LIMIT_WINDOW_MS` | | `60000` | Sliding window in ms for rate limiting. |
-| `MOCK_MODE` | | `false` | Return demo data without Graph credentials. Only accepted when `NODE_ENV` is not `production`. |
+| `LOCAL_DEV_MODE` | | `false` | Marks a local development host: skips the EasyAuth claim checks and accepts `X-Dev-User-OID` and `MOCK_MODE`. Ignored in Azure, where the platform sets `WEBSITE_SITE_NAME`. |
+| `MOCK_MODE` | | `false` | Return demo data without Graph credentials. Only accepted on the local development host (`LOCAL_DEV_MODE`). |
 
 See `local.settings.json.example` for a ready-to-use local development template.
 
@@ -190,11 +196,14 @@ func start
 
 Local development bypasses EasyAuth. Pass `X-Dev-User-OID: <your-oid>` in
 requests to simulate an authenticated caller. This header is **only accepted
-when `NODE_ENV !== production`**.
+when `LOCAL_DEV_MODE=true` and the host is not an Azure App Service host**
+(`WEBSITE_SITE_NAME` unset). `scripts/dev-function.sh` and
+`local.settings.json.example` set `LOCAL_DEV_MODE`.
 
-The function uses `DefaultAzureCredential` which in local environments resolves
-to Azure CLI (`az login`) or a service principal when `AZURE_CLIENT_ID`,
-`AZURE_TENANT_ID`, and `AZURE_CLIENT_SECRET` environment variables are set.
+On the local development host the function uses `DefaultAzureCredential`, which
+resolves to Azure CLI (`az login`) or a service principal when
+`AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, and `AZURE_CLIENT_SECRET` environment
+variables are set.
 
 ## Source
 
