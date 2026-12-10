@@ -5,7 +5,7 @@
   "analyzers": {
     "core": {
       "rules": {
-        "use-recent-api-versions": { "level": "warning" },
+        "use-recent-api-versions": { "level": "info" },
         "no-hardcoded-location": { "level": "warning" },
         "explicit-values-for-loc-params": { "level": "warning" }
       }
