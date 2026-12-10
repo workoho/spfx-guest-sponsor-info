@@ -7,7 +7,7 @@ meta:
 nav:
   why: Why?
   features: Features
-  setup: Setup
+  install: Install
   aria_label: Main navigation
   toggle: Toggle menu
   switch_lang: Zur deutschen Version wechseln
@@ -299,11 +299,11 @@ faq:
 cta:
   title: Ready to improve your guest experience?
   description: >-
-    Deploy the companion Azure Function to Azure with the included setup
-    flow and installer script. The built-in Setup Wizard guides you through
-    the rest, directly from the SharePoint page. Source-available and free to
-    use for noncompeting purposes.
-  deploy: Setup Guide
+    Download the package from GitHub, add it to SharePoint, and deploy the
+    companion Azure Function with one installer command. The built-in Setup
+    Wizard connects the two on your landing page. Source-available and free
+    to use for noncompeting purposes.
+  deploy: Install
   github: View on GitHub
 
 footer:
@@ -314,7 +314,8 @@ footer:
   releases: Releases
   source_code: Source Code
   docs: Documentation
-  deployment: Setup
+  install: Install
+  deployment: Setup guide
   landing_page: Landing Page Ideas
   sponsor_vs_inviter: Sponsor vs Inviter
   operations: Operations

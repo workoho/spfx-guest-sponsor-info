@@ -26,6 +26,9 @@
       <div class="footer-col">
         <h4>{{ strings.footer.docs }}</h4>
         <ul>
+          <li><a href="{{ '/' | append: page.lang | append: '/install/' | relative_url }}">{%- include
+              icon-chevron-right.html -%}{{
+              strings.footer.install }}</a></li>
           <li><a href="{{ '/' | append: page.lang | append: '/setup/' | relative_url }}">{%- include
               icon-chevron-right.html -%}{{
               strings.footer.deployment }}</a></li>

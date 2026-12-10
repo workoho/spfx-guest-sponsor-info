@@ -20,6 +20,8 @@ ongoing support, please contact **Workoho GmbH** directly:
 
 Before opening a bug report, please check the available documentation:
 
+- [Install page](https://guest-sponsor-info.workoho.cloud/en/install/) —
+  one installation path, step by step
 - [Deployment guide](docs/deployment.md)
 - [Architecture and design decisions](docs/architecture.md)
 - [Features overview](docs/features.md)

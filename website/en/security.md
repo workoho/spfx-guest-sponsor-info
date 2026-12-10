@@ -95,8 +95,9 @@ Today, the strongest trust signals include:
 Together, these signals make the solution easier to assess, easier to approve,
 and easier to operate within enterprise governance processes.
 
-Where relevant, distribution through the Microsoft commercial marketplace can
-also make discovery and internal procurement alignment easier.
+Each release package ships with a SHA256 checksum and a GitHub build
+provenance attestation, so a security team can verify that the file it
+approves is the file the release pipeline built.
 
 ## What Enterprise Customers Can Review
 

@@ -159,27 +159,34 @@ Siehe auch:
 - [Modernize your root site](https://learn.microsoft.com/sharepoint/modern-root-site)
 - [Plan, build, and launch a SharePoint home site](https://learn.microsoft.com/viva/connections/home-site-plan)
 
-### Installation aus dem Microsoft AppSource
+### Web-Part-Paket installieren
 
-> [!IMPORTANT]
-> **AppSource-Eintrag in Prüfung** — Das Web Part wurde beim Microsoft
-> Commercial Marketplace eingereicht und wartet derzeit auf die Freigabe.
-> Die folgenden Installationsschritte beschreiben den Ablauf, sobald der
-> Eintrag live ist. Wenn Sie vorher bereitstellen müssen, nutzen Sie den
-> [Deployment Guide auf GitHub](https://github.com/workoho/spfx-guest-sponsor-info/blob/main/docs/deployment.md)
-> als Alternative ohne AppSource.
+> [!TIP]
+> Sie suchen die Kurzfassung? Die Seite
+> [Installation]({{ '/de/install/' | relative_url }}) führt Schritt für
+> Schritt durch einen Installationsweg. Diese Anleitung erklärt die
+> Entscheidungen dahinter.
 
-Das Web Part ist im
-[**Microsoft Commercial Marketplace (AppSource)**](https://appsource.microsoft.com/)
-verfügbar. Die Installation über AppSource stellt das Web Part mandantenweit
-über den Tenant App Catalog bereit — kein Datei-Upload und keine manuelle
-Bereitstellung erforderlich.
+Das Web Part wird als Release-Paket auf GitHub verteilt, nicht über den
+Microsoft Commercial Marketplace. Jedes Release enthält
+`guest-sponsor-info.sppkg`, eine `checksums.txt` mit dem SHA256-Hash und
+eine GitHub-Build-Provenance-Attestierung. Der
+[Deployment Guide auf GitHub](https://github.com/workoho/spfx-guest-sponsor-info/blob/main/docs/deployment.md#integrity-check-before-package-upload-github-releases-path)
+zeigt, wie Sie beides vor dem Hochladen prüfen.
 
 **Installation über das SharePoint Admin Center:**
 
-1. Öffnen Sie **SharePoint Admin Center → Weitere Features → Apps → Öffnen**.
-2. Klicken Sie auf **Apps aus Marketplace holen** und suchen Sie nach *Guest Sponsor Info*.
-3. Wählen Sie die App aus und klicken Sie auf **Jetzt holen**.
+1. Laden Sie `guest-sponsor-info.sppkg` aus dem
+   [aktuellen Release](https://github.com/workoho/spfx-guest-sponsor-info/releases/latest)
+   herunter.
+2. Öffnen Sie **SharePoint Admin Center → Weitere Features → Apps → Öffnen**.
+3. Wählen Sie **Hochladen**, dann die `.sppkg`-Datei, und im sich öffnenden
+   Bereich **App aktivieren**.
+
+Gibt es noch keinen Tenant App Catalog, legt das Öffnen von **Apps** ihn an.
+Soll das Paket gar nicht in den mandantenweiten Katalog, ist ein Site
+Collection App Catalog auf der Landingpage-Site die Alternative; der
+Deployment Guide beschreibt sie als Option B.
 
 Die Lösung verwendet `skipFeatureDeployment: false` — das Web Part wird **nicht**
 automatisch mandantenweit verfügbar. Nach der Installation im Tenant App Catalog
@@ -194,7 +201,7 @@ serverseitig durch die zugehörige Azure Function über ihre Managed Identity.
 
 ### Web Part für Gastbenutzer zugänglich machen
 
-Bei der Installation über AppSource oder den Tenant App Catalog wird das
+Bei der Installation über den Tenant App Catalog wird das
 JavaScript-Bundle des Web Parts aus der `ClientSideAssets`-Bibliothek des
 Tenant App Catalogs bereitgestellt. B2B-Gastbenutzer können auf diese
 Bibliothek nicht zugreifen, bevor sie sich beim Host-Mandanten authentifiziert

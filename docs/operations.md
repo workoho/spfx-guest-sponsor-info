@@ -35,8 +35,6 @@ initial deployment:
   `Apps for SharePoint` library (`https://<tenant>.sharepoint.com/sites/<landing-site>/AppCatalog/`).
 - **Tenant App Catalog** - the package is stored in the tenant-level
   `Apps for SharePoint` library.
-- **AppSource** - the package entered the tenant through the marketplace-backed
-  tenant App Catalog flow.
 
 If you are not sure which path was used originally, check
 [deployment.md](deployment.md#step-1---install-the-web-part).
@@ -77,9 +75,6 @@ gh attestation verify guest-sponsor-info.sppkg \
   --repo workoho/spfx-guest-sponsor-info
 ```
 
-For AppSource updates, use **Upgrade Store App** and the marketplace delivery
-path instead of manual package uploads.
-
 #### Option A - Site Collection App Catalog deployment
 
 Use this path when the web part was installed from the landing site's Site
@@ -100,16 +95,6 @@ Use this path when the package was uploaded directly to the tenant App Catalog.
 1. Open **SharePoint Admin Center -> More features -> Apps -> Open**.
 2. Upload the new `.sppkg` to **Apps for SharePoint**.
 3. Click **Deploy** when SharePoint shows the deployment dialog.
-
-#### Option C - AppSource deployment
-
-Use this path when the package was originally acquired from Microsoft
-AppSource.
-
-1. Open the tenant App Catalog.
-2. Select the app and use **Upgrade Store App** when a newer marketplace
-  version is available.
-3. After the tenant package is upgraded, continue with Step 3 below.
 
 ### Step 3 - Upgrade the installed site app instance
 

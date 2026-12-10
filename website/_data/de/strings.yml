@@ -8,7 +8,7 @@ meta:
 nav:
   why: Warum?
   features: Features
-  setup: Setup
+  install: Installation
   aria_label: Hauptnavigation
   toggle: Menü öffnen
   switch_lang: Switch to English version
@@ -322,11 +322,12 @@ faq:
 cta:
   title: Bereit, die Gast-Erfahrung zu verbessern?
   description: >-
-    Stellen Sie die begleitende Azure Function mit dem mitgelieferten
-    Setup-Ablauf und Installationsskript bereit. Der integrierte
-    Setup-Assistent führt Sie durch den Rest, direkt auf der SharePoint-Seite.
-    Kostenlos und Open Source.
-  deploy: Setup-Anleitung
+    Laden Sie das Paket von GitHub, fügen Sie es in SharePoint hinzu und
+    stellen Sie die begleitende Azure Function mit einem Installer-Befehl
+    bereit. Der integrierte Setup-Assistent verbindet beides auf Ihrer
+    Landingpage. Quelltext einsehbar, für nicht konkurrierende Zwecke
+    kostenlos nutzbar.
+  deploy: Installation
   github: Auf GitHub ansehen
 
 footer:
@@ -337,7 +338,8 @@ footer:
   releases: Releases
   source_code: Source Code
   docs: Dokumentation
-  deployment: Setup
+  install: Installation
+  deployment: Setup-Anleitung
   landing_page: Landingpage-Ideen
   sponsor_vs_inviter: Sponsor vs. Einladender
   operations: Operations

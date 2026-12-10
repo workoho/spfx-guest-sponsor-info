@@ -68,8 +68,8 @@ CORS, SharePoint page access, or Azure RBAC around the deployed resources.
 ## Web Part Delivery Surface
 
 How the bundle is delivered does not materially change the runtime trust model.
-Whether you install through AppSource, a Tenant App Catalog, or a Site
-Collection App Catalog, the sensitive data path still begins only at the Azure
+Whether you install through a Tenant App Catalog or a Site Collection App
+Catalog, the sensitive data path still begins only at the Azure
 Function boundary.
 
 - The web part bundle is client-side JavaScript and is expected to be

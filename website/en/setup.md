@@ -150,26 +150,32 @@ See also:
 - [Modernize your root site](https://learn.microsoft.com/sharepoint/modern-root-site)
 - [Plan, build, and launch a SharePoint home site](https://learn.microsoft.com/viva/connections/home-site-plan)
 
-### Install from Microsoft AppSource
+### Install the web part package
 
-> [!IMPORTANT]
-> **AppSource listing pending review** — The web part has been submitted to the
-> Microsoft commercial marketplace and is currently awaiting approval. The
-> installation steps below describe the process once the listing is live. If
-> you need to deploy before approval, use the
-> [deployment guide on GitHub](https://github.com/workoho/spfx-guest-sponsor-info/blob/main/docs/deployment.md)
-> for the non-AppSource path.
+> [!TIP]
+> Looking for the short version? The [Install page]({{ '/en/install/' | relative_url }})
+> walks through one installation path step by step. This guide explains the
+> choices behind it.
 
-The web part is available in the
-[**Microsoft commercial marketplace (AppSource)**](https://appsource.microsoft.com/).
-Installing from there deploys it tenant-wide via the Tenant App Catalog — no
-file upload or manual deployment required.
+The web part is distributed as a release package on GitHub, not through the
+Microsoft commercial marketplace. Each release carries
+`guest-sponsor-info.sppkg`, a `checksums.txt` with its SHA256 hash, and a
+GitHub build provenance attestation. The
+[deployment guide on GitHub](https://github.com/workoho/spfx-guest-sponsor-info/blob/main/docs/deployment.md#integrity-check-before-package-upload-github-releases-path)
+shows how to verify both before upload.
 
 **Install via SharePoint Admin Center:**
 
-1. Open **SharePoint Admin Center → More features → Apps → Open**.
-2. Click **Get apps from marketplace** and search for *Guest Sponsor Info*.
-3. Select the app and click **Get it now**.
+1. Download `guest-sponsor-info.sppkg` from the
+   [latest release](https://github.com/workoho/spfx-guest-sponsor-info/releases/latest).
+2. Open **SharePoint Admin Center → More features → Apps → Open**.
+3. Select **Upload**, choose the `.sppkg` file, then select **Enable app**
+   in the panel that opens.
+
+If the Tenant App Catalog does not exist yet, opening **Apps** creates it.
+To keep the package out of the tenant-wide catalog entirely, a Site
+Collection App Catalog on the landing page site is the alternative; the
+deployment guide covers it as Option B.
 
 The solution uses `skipFeatureDeployment: false` — the web part does **not**
 become available tenant-wide automatically. After the Tenant App Catalog
@@ -183,7 +189,7 @@ by the companion Azure Function using its Managed Identity.
 
 ### Make the web part accessible to guests
 
-When installed via AppSource or the Tenant App Catalog, the web part JavaScript
+When installed via the Tenant App Catalog, the web part JavaScript
 bundle is served from the Tenant App Catalog's `ClientSideAssets` library.
 B2B guest users cannot access this library before authenticating to the host
 tenant, which is not guaranteed before the page load. If guests cannot load
