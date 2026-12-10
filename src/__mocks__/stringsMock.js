@@ -82,7 +82,7 @@ module.exports = {
   CopyCountryAriaLabel: 'Copy country',
 
   ShowAddressMapFieldLabel: 'Show address map preview',
-  AzureMapsSubscriptionKeyFieldLabel: 'Azure Maps subscription key',
+  ShowAddressMapFieldLabel: 'Show inline map preview',
   MapProviderModeAutoLabel: 'Auto mode (recommended)',
   MapProviderModeManualLabel: 'Manual (same for all devices)',
   MapProviderModeHint: 'Choose a map provider for each operating system, including iOS and Android. Links open in the browser or the provider\'s app if installed.',

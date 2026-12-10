@@ -32,6 +32,11 @@ export interface IGuestSponsorInfoProps {
    * Function App base URL as `functionUrl`. Used for lazy manager photo loading.
    */
   photoUrl: string | undefined;
+  /**
+   * URL of the Azure Function address map endpoint (`/api/getAddressMap`). Derived
+   * from the same Function App base URL as `functionUrl`.
+   */
+  addressMapUrl: string | undefined;
   /** Optional heading shown above the sponsor cards. */
   title: string;
   /** Show or hide the heading above the sponsor cards. Default: true. */
@@ -118,8 +123,8 @@ export interface IGuestSponsorInfoProps {
   requireUserMailbox: boolean;
   /** Session-scoped sponsor cache duration in minutes (2-480). Default: 30. */
   sessionCacheTtlMinutes: number;
-  /** Optional Azure Maps key used for inline map preview. */
-  azureMapsSubscriptionKey: string | undefined;
+  /** Show the inline address map preview, rendered by the Azure Function. */
+  showAddressMap: boolean;
   /** External map provider used for fallback links. */
   externalMapProvider: 'bing' | 'google' | 'apple' | 'openstreetmap' | 'none';
   /** Show the manager section in the contact card. */

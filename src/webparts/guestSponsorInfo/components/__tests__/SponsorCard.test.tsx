@@ -128,8 +128,12 @@ import * as ReactDOM from 'react-dom';
 import { act } from 'react-dom/test-utils';
 import SponsorCard from '../SponsorCard';
 import type { ISponsor } from '../../services/ISponsor';
+import type { AddressMapLoader } from '../../services/SponsorService';
 
 // ─── Fixtures ──────────────────────────────────────────────────────────────────
+
+/** What getAddressMap returns: a PNG as a data URL (here a 1-byte stand-in). */
+const MAP_DATA_URL = 'data:image/png;base64,AA==';
 
 const BASE_SPONSOR: ISponsor = {
   id: 'aaaaaaaa-0000-0000-0000-000000000001',
@@ -298,7 +302,7 @@ function render(
   showManagerDepartment = false,
   showSponsorPhoto = true,
   showManagerPhoto = true,
-  azureMapsSubscriptionKey: string | undefined = undefined,
+  loadAddressMap: AddressMapLoader | undefined = undefined,
   externalMapProvider: 'bing' | 'google' | 'apple' | 'openstreetmap' | 'none' = 'bing',
   compact = false,
   onActivateNow = jest.fn(),
@@ -323,7 +327,7 @@ function render(
         showStreetAddress={showStreetAddress}
         showPostalCode={showPostalCode}
         showState={showState}
-        azureMapsSubscriptionKey={azureMapsSubscriptionKey}
+        loadAddressMap={loadAddressMap}
         externalMapProvider={externalMapProvider}
         showManager={showManager}
         showPresence={showPresence}
@@ -705,7 +709,7 @@ describe('SponsorCard', () => {
         showStreetAddress: false,
         showPostalCode: false,
         showState: false,
-        azureMapsSubscriptionKey: undefined,
+        loadAddressMap: undefined,
         externalMapProvider: 'bing' as const,
         showManager: true,
         showPresence: true,
@@ -1296,13 +1300,8 @@ describe('SponsorCard', () => {
       expect(dialog.textContent).not.toContain('Example Region');
     });
 
-    it('renders Azure Maps preview image when key is configured and geocoding succeeds', async () => {
-      globalThis.fetch = jest.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          results: [{ type: 'Point Address', position: { lat: 48.1371, lon: 11.5754 } }],
-        }),
-      }) as unknown as typeof fetch;
+    it('renders the map preview the Function returns', async () => {
+      const loadAddressMap = jest.fn().mockResolvedValue(MAP_DATA_URL);
 
       render(
         {
@@ -1332,24 +1331,19 @@ describe('SponsorCard', () => {
         false,
         true,
         true,
-        'test-azure-maps-key',
+        loadAddressMap,
         'bing'
       );
 
       await flushAsync();
 
-      expect(globalThis.fetch).toHaveBeenCalled();
-      const preview = container.querySelector('img[src*="atlas.microsoft.com/map/static/png"]');
+      expect(loadAddressMap).toHaveBeenCalledWith(BASE_SPONSOR.id, ['city', 'country']);
+      const preview = container.querySelector(`img[src="${MAP_DATA_URL}"]`);
       expect(preview).not.toBeNull();
     });
 
-    it('uses the normalized maps query for Azure Maps geocoding instead of the display string', async () => {
-      globalThis.fetch = jest.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          results: [{ type: 'Point Address', position: { lat: 48.1371, lon: 11.5754 } }],
-        }),
-      }) as unknown as typeof fetch;
+    it('asks the Function only for the address fields the card shows', async () => {
+      const loadAddressMap = jest.fn().mockResolvedValue(MAP_DATA_URL);
 
       render(
         {
@@ -1376,33 +1370,25 @@ describe('SponsorCard', () => {
         true,
         false,
         true,
-        true,
         false,
         false,
+        false,
         true,
         true,
-        'test-azure-maps-key',
+        loadAddressMap,
         'bing'
       );
 
       await flushAsync();
 
-      const geocodeUrl = (globalThis.fetch as jest.Mock).mock.calls[0][0] as string;
-      expect(geocodeUrl).toContain(
-        `query=${encodeURIComponent('Musterstrasse 10, 80331 Munich, Bayern, Germany')}`
-      );
-      expect(geocodeUrl).not.toContain(
-        `query=${encodeURIComponent('Musterstrasse 10, 80331 Munich, Germany')}`
+      expect(loadAddressMap).toHaveBeenCalledWith(
+        BASE_SPONSOR.id,
+        ['street', 'postalCode', 'city', 'state', 'country']
       );
     });
 
-    it('renders Azure Maps preview even when external map link is disabled', async () => {
-      globalThis.fetch = jest.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          results: [{ type: 'Point Address', position: { lat: 48.1371, lon: 11.5754 } }],
-        }),
-      }) as unknown as typeof fetch;
+    it('renders the map preview even when the external map link is disabled', async () => {
+      const loadAddressMap = jest.fn().mockResolvedValue(MAP_DATA_URL);
 
       render(
         {
@@ -1432,72 +1418,20 @@ describe('SponsorCard', () => {
         false,
         true,
         true,
-        'test-azure-maps-key',
+        loadAddressMap,
         'none'
       );
 
       await flushAsync();
 
-      expect(globalThis.fetch).toHaveBeenCalled();
-      const preview = container.querySelector('img[src*="atlas.microsoft.com/map/static/png"]');
+      const preview = container.querySelector(`img[src="${MAP_DATA_URL}"]`);
       expect(preview).not.toBeNull();
       const mapLink = container.querySelector('a[href*="google.com/maps/search"], a[href*="bing.com/maps"], a[href*="maps.apple.com"], a[href*="openstreetmap.org"]');
       expect(mapLink).toBeNull();
     });
 
-    it('renders Azure Maps preview for city-only address (Geography/Municipality)', async () => {
-      globalThis.fetch = jest.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          results: [{ type: 'Geography', entityType: 'Municipality', position: { lat: 48.1371, lon: 11.5754 } }],
-        }),
-      }) as unknown as typeof fetch;
-
-      render(
-        {
-          ...BASE_SPONSOR,
-          streetAddress: undefined,
-          city: 'Munich',
-          country: 'Germany',
-        },
-        'test-tenant-id',
-        true,
-        jest.fn(),
-        jest.fn(),
-        true,
-        true,
-        true,
-        true,
-        true,
-        false,
-        false,
-        false,
-        true,
-        true,
-        false,
-        true,
-        false,
-        false,
-        false,
-        true,
-        true,
-        'test-azure-maps-key',
-        'bing'
-      );
-
-      await flushAsync();
-
-      const preview = container.querySelector('img[src*="atlas.microsoft.com/map/static/png"]');
-      expect(preview).not.toBeNull();
-    });
-
-    it('suppresses Azure Maps preview when geocoding returns only a country', async () => {
-      globalThis.fetch = jest.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          results: [{ type: 'Geography', entityType: 'Country', position: { lat: 51.1657, lon: 10.4515 } }],
-        }),
-      }) as unknown as typeof fetch;
+    it('hides the map preview when the Function has no map to show', async () => {
+      const loadAddressMap = jest.fn().mockResolvedValue(undefined);
 
       render(
         {
@@ -1527,17 +1461,17 @@ describe('SponsorCard', () => {
         false,
         true,
         true,
-        'test-azure-maps-key',
+        loadAddressMap,
         'bing'
       );
 
       await flushAsync();
 
-      const preview = container.querySelector('img[src*="atlas.microsoft.com/map/static/png"]');
-      expect(preview).toBeNull();
+      expect(loadAddressMap).toHaveBeenCalledWith(BASE_SPONSOR.id, ['country']);
+      expect(container.querySelector('img[src^="data:image/png"]')).toBeNull();
     });
 
-    it('shows external provider link fallback when Azure Maps key is missing', () => {
+    it('shows only the external provider link when the map preview is off', () => {
       render(
         {
           ...BASE_SPONSOR,
@@ -1572,12 +1506,11 @@ describe('SponsorCard', () => {
 
       const link = container.querySelector('a[href*="google.com/maps/search"]');
       expect(link).not.toBeNull();
-      const preview = container.querySelector('img[src*="atlas.microsoft.com/map/static/png"]');
-      expect(preview).toBeNull();
+      expect(container.querySelector('img[src^="data:image/png"]')).toBeNull();
     });
 
-    it('shows external provider link fallback when geocoding fails', async () => {
-      globalThis.fetch = jest.fn().mockResolvedValue({ ok: false }) as unknown as typeof fetch;
+    it('shows the external provider link when loading the map fails', async () => {
+      const loadAddressMap = jest.fn().mockRejectedValue(new Error('network'));
 
       render(
         {
@@ -1607,7 +1540,7 @@ describe('SponsorCard', () => {
         false,
         true,
         true,
-        'test-azure-maps-key',
+        loadAddressMap,
         'google'
       );
 
@@ -1615,8 +1548,7 @@ describe('SponsorCard', () => {
 
       const link = container.querySelector('a[href*="google.com/maps/search"]');
       expect(link).not.toBeNull();
-      const preview = container.querySelector('img[src*="atlas.microsoft.com/map/static/png"]');
-      expect(preview).toBeNull();
+      expect(container.querySelector('img[src^="data:image/png"]')).toBeNull();
     });
   });
 

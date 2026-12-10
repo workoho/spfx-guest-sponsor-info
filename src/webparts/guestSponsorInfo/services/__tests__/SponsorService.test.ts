@@ -11,8 +11,10 @@
  *
  *   isGuestUser      — guest detection heuristic
  *   loadManagerPhotosViaProxy — lazy manager-photo fetching via the /api/getPhoto endpoint
+ *   getAddressMapViaProxy     — inline address map via the /api/getAddressMap endpoint
  */
-import { isGuestUser, loadManagerPhotosViaProxy, ISponsorsResult } from '../SponsorService';
+import { getAddressMapViaProxy, isGuestUser, loadManagerPhotosViaProxy, ISponsorsResult } from '../SponsorService';
+import type { AadHttpClient } from '@microsoft/sp-http';
 
 // Re-export so the type is reachable from tests without a separate import cycle.
 export type { ISponsorsResult };
@@ -139,5 +141,74 @@ describe('loadManagerPhotosViaProxy', () => {
     await new Promise(resolve => setTimeout(resolve, 0));
 
     expect(capturedHeaders?.['X-Presence-Token']).toBe('signed-token-value');
+  });
+});
+
+// ─── getAddressMapViaProxy tests ───────────────────────────────────────────────
+
+describe('getAddressMapViaProxy', () => {
+  // The module keeps a per-page cache keyed by URL, so every test uses its own endpoint.
+  let endpointCounter = 0;
+  const nextEndpoint = (): string => `https://func-${++endpointCounter}.example.test/api/getAddressMap`;
+  const PNG = 'data:image/png;base64,AA==';
+
+  function respond(status: number, body: unknown): Promise<MockResponse & { status: number }> {
+    return Promise.resolve({ ok: status >= 200 && status < 300, status, json: async () => body });
+  }
+
+  it('asks for the user and fields and returns the PNG data URL', async () => {
+    const endpoint = nextEndpoint();
+    const client = buildAadClient(() => respond(200, { mapUrl: PNG })) as AadHttpClient;
+
+    const result = await getAddressMapViaProxy(endpoint, client, SPONSOR_A_ID, ['city', 'country'], 'token');
+
+    expect(result).toBe(PNG);
+    const [url, , options] = (client.get as jest.Mock).mock.calls[0];
+    expect(url).toBe(`${endpoint}?userId=${SPONSOR_A_ID}&fields=city%2Ccountry`);
+    expect(options).toEqual({ headers: { 'X-Presence-Token': 'token' } });
+  });
+
+  it('asks once per user and fields', async () => {
+    const endpoint = nextEndpoint();
+    const client = buildAadClient(() => respond(200, { mapUrl: PNG })) as AadHttpClient;
+
+    await getAddressMapViaProxy(endpoint, client, SPONSOR_A_ID, ['city'], undefined);
+    await getAddressMapViaProxy(endpoint, client, SPONSOR_A_ID, ['city'], undefined);
+
+    expect(client.get).toHaveBeenCalledTimes(1);
+  });
+
+  it('accepts nothing but a PNG data URL for the image source', async () => {
+    const endpoint = nextEndpoint();
+    const client = buildAadClient(() => respond(200, { mapUrl: 'https://evil.example/x.png' })) as AadHttpClient;
+
+    expect(await getAddressMapViaProxy(endpoint, client, SPONSOR_A_ID, ['city'], undefined)).toBeUndefined();
+  });
+
+  it('stops asking an endpoint that has no Azure Maps account', async () => {
+    const endpoint = nextEndpoint();
+    const client = buildAadClient(() => respond(404, { reasonCode: 'MAPS_NOT_CONFIGURED' })) as AadHttpClient;
+
+    expect(await getAddressMapViaProxy(endpoint, client, SPONSOR_A_ID, ['city'], undefined)).toBeUndefined();
+    expect(await getAddressMapViaProxy(endpoint, client, MANAGER_A_ID, ['country'], undefined)).toBeUndefined();
+
+    expect(client.get).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries after a transient failure instead of caching it', async () => {
+    const endpoint = nextEndpoint();
+    const client = buildAadClient(() => respond(502, { reasonCode: 'MAPS_FETCH_FAILED' })) as AadHttpClient;
+
+    await getAddressMapViaProxy(endpoint, client, SPONSOR_A_ID, ['city'], undefined);
+    await getAddressMapViaProxy(endpoint, client, SPONSOR_A_ID, ['city'], undefined);
+
+    expect(client.get).toHaveBeenCalledTimes(2);
+  });
+
+  it('resolves to undefined when the request throws', async () => {
+    const endpoint = nextEndpoint();
+    const client = buildAadClient(() => Promise.reject(new Error('network'))) as AadHttpClient;
+
+    await expect(getAddressMapViaProxy(endpoint, client, SPONSOR_A_ID, ['city'], undefined)).resolves.toBeUndefined();
   });
 });

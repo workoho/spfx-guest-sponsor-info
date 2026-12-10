@@ -115,7 +115,7 @@ define([], function () {
     ShowStreetAddressFieldLabel: "Utca megjelenítése",
     ShowPostalCodeFieldLabel: "Irányítószám megjelenítése",
     ShowStateFieldLabel: "Megye/Régió megjelenítése",
-    AzureMapsSubscriptionKeyFieldLabel: "Azure Maps előfizetési kulcs",
+    ShowAddressMapFieldLabel: "Beágyazott térkép előnézet megjelenítése",
     MapProviderModeAutoLabel: "Automatikus mód (ajánlott)",
     MapProviderModeManualLabel: "Kézi (ugyanaz minden eszközre)",
     MapProviderModeHint:
@@ -134,7 +134,7 @@ define([], function () {
     AddressMapProviderHint:
       "Engedélyezze legalább a várost és az országot — ez elegendő bármely térképszolgáltató számára egy értelmes helyszín megjelenítéséhez.",
     AzureMapsPreviewHint:
-      "Adja meg az Azure Maps előfizetési kulcsát egy kis beágyazott térkép előnézet megjelenítéséhez a kapcsolattartási részben. Ha telepítette a Guest Sponsor API-t, egy Azure Maps-fiók is mellékelve volt — másolja ki a kulcsot a hitelesítési beállításokból. Kulcs nélkül csak a fenti térképhivatkozás jelenik meg.",
+      "Kis térképet jelenít meg a szponzor címéről a kapcsolattartási részben. A Guest Sponsor API a telepítéséhez tartozó Azure Maps-fiókkal állítja elő, ezért itt nincs szükség kulcsra. E fiók nélkül csak a fenti térképhivatkozás jelenik meg.",
     ShowManagerFieldLabel: "Vezető megjelenítése",
     UseInformalAddressFieldLabel: "Informális megszólítás használata (te)",
     SponsorEligibilityGroupName: "Szponzorjogosultság",

@@ -111,7 +111,7 @@ define([], function () {
     ShowStreetAddressFieldLabel: "番地を表示",
     ShowPostalCodeFieldLabel: "郵便番号を表示",
     ShowStateFieldLabel: "都道府県/州を表示",
-    AzureMapsSubscriptionKeyFieldLabel: "Azure Maps サブスクリプション キー",
+    ShowAddressMapFieldLabel: "インライン地図プレビューを表示",
     MapProviderModeAutoLabel: "自動モード（推奨）",
     MapProviderModeManualLabel: "手動（すべてのデバイスで同じ）",
     MapProviderModeHint:
@@ -130,7 +130,7 @@ define([], function () {
     AddressMapProviderHint:
       "少なくとも市区町村と国を有効にしてください — どの地図プロバイダーでも意味のある位置を表示するのに十分です。",
     AzureMapsPreviewHint:
-      "Azure Maps サブスクリプション キーを追加すると、連絡先セクションに小さな地図プレビューが表示されます。Guest Sponsor API をデプロイした場合、Azure Maps アカウントも含まれています — 認証設定からキーをコピーしてください。キーがない場合は、上の地図リンクのみ表示されます。",
+      "連絡先セクションにスポンサーの住所の小さな地図を表示します。Guest Sponsor API がそのデプロイに含まれる Azure Maps アカウントで地図を生成するため、ここでキーを入力する必要はありません。このアカウントがない場合は、上の地図リンクのみ表示されます。",
     ShowManagerFieldLabel: "上司を表示",
     UseInformalAddressFieldLabel: "くだけた表現を使用",
     SponsorEligibilityGroupName: "スポンサーの資格要件",

@@ -110,7 +110,7 @@ define([], function () {
     ShowStreetAddressFieldLabel: "Näytä katu",
     ShowPostalCodeFieldLabel: "Näytä postinumero",
     ShowStateFieldLabel: "Näytä osavaltio/alue",
-    AzureMapsSubscriptionKeyFieldLabel: "Azure Maps -tilaavain",
+    ShowAddressMapFieldLabel: "Näytä upotettu kartan esikatselu",
     MapProviderModeAutoLabel: "Automaattitila (suositeltu)",
     MapProviderModeManualLabel: "Manuaalinen (sama kaikille laitteille)",
     MapProviderModeHint:
@@ -129,7 +129,7 @@ define([], function () {
     AddressMapProviderHint:
       "Ota käyttöön vähintään kaupunki ja maa — se riittää mille tahansa karttatarjoajalle merkityksellisen sijainnin näyttämiseen.",
     AzureMapsPreviewHint:
-      "Lisää Azure Maps -tilausavaimesi, jotta yhteystieto-osioon näytetään pieni kartan esikatselu. Jos olet ottanut käyttöön Guest Sponsor API:n, käyttöönottoon sisältyi Azure Maps -tili — kopioi avain sen todennusasetuksista. Ilman avainta näytetään vain yllä oleva karttalinkki.",
+      "Näyttää yhteystieto-osiossa pienen kartan sponsorin osoitteesta. Guest Sponsor API luo sen käyttöönottonsa Azure Maps -tilillä, joten avainta ei tarvita tässä. Ilman tätä tiliä näytetään vain yllä oleva karttalinkki.",
     ShowManagerFieldLabel: "Näytä esimies",
     UseInformalAddressFieldLabel: "Käytä sinuttelumuotoa",
     SponsorEligibilityGroupName: "Sponsorin kelpoisuus",

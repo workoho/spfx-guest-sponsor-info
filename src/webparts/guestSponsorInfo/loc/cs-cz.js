@@ -112,7 +112,7 @@ define([], function () {
     ShowStreetAddressFieldLabel: "Zobrazit ulici",
     ShowPostalCodeFieldLabel: "Zobrazit PSČ",
     ShowStateFieldLabel: "Zobrazit kraj/region",
-    AzureMapsSubscriptionKeyFieldLabel: "Klíč předplatného Azure Maps",
+    ShowAddressMapFieldLabel: "Zobrazit vložený náhled mapy",
     MapProviderModeAutoLabel: "Automatický režim (doporučeno)",
     MapProviderModeManualLabel: "Ruční (stejné pro všechna zařízení)",
     MapProviderModeHint:
@@ -131,7 +131,7 @@ define([], function () {
     AddressMapProviderHint:
       "Povolte alespoň město a zemi — to stačí, aby jakýkoli poskytovatel map zobrazil smysluplnou polohu.",
     AzureMapsPreviewHint:
-      "Přidejte klíč předplatného Azure Maps pro zobrazení malého vloženého náhledu mapy v sekci kontaktu. Pokud jste nasadili Guest Sponsor API, bylo součástí i konto Azure Maps — zkopírujte klíč z jeho ověřovacích nastavení. Bez klíče se zobrazuje pouze výše uvedený odkaz na mapu.",
+      "Zobrazí v sekci kontaktu malou mapu s adresou sponzora. Guest Sponsor API ji vykreslí pomocí konta Azure Maps ze svého nasazení, takže zde není potřeba žádný klíč. Bez tohoto konta se zobrazuje pouze výše uvedený odkaz na mapu.",
     ShowManagerFieldLabel: "Zobrazit manažera",
     UseInformalAddressFieldLabel: "Používat neformální oslovení (ty)",
     SponsorEligibilityGroupName: "Způsobilost sponzora",

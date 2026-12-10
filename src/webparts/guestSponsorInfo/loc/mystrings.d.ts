@@ -56,7 +56,7 @@ declare interface IGuestSponsorInfoWebPartStrings {
   ShowStreetAddressFieldLabel: string;
   ShowPostalCodeFieldLabel: string;
   ShowStateFieldLabel: string;
-  AzureMapsSubscriptionKeyFieldLabel: string;
+  ShowAddressMapFieldLabel: string;
   MapProviderModeAutoLabel: string;
   MapProviderModeManualLabel: string;
   MapProviderModeHint: string;

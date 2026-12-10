@@ -118,8 +118,18 @@ export interface IGuestSponsorInfoWebPartProps {
    * When false, an active Exchange Online license serves as the mailbox proxy.
    */
   requireUserMailbox: boolean;
-  /** Azure Maps subscription key used for inline map preview. */
-  azureMapsSubscriptionKey: string;
+  /**
+   * Show the inline address map preview. The Guest Sponsor API renders it with
+   * its managed identity. Preset to true for new instances (manifest);
+   * existing instances are migrated from azureMapsSubscriptionKey in onInit.
+   */
+  showAddressMap?: boolean;
+  /**
+   * Legacy: the Azure Maps key that versions before the Function proxy sent
+   * from the browser. Read once in onInit to migrate showAddressMap, then
+   * removed, so the next save drops it from the page.
+   */
+  azureMapsSubscriptionKey?: string;
   /** Map provider mode: 'auto' for OS-specific, 'manual' for unified. Default: 'auto'. */
   mapProviderConfigMode?: 'auto' | 'manual' | 'none';
   /** iOS map provider (auto mode). Default: 'apple'. */
@@ -237,6 +247,9 @@ export default class GuestSponsorInfoWebPart extends BaseClientSideWebPart<IGues
         photoUrl: this.properties.functionUrl
           ? `https://${this.properties.functionUrl.replace(/^https?:\/\//i, '').replace(/\/$/, '')}/api/getPhoto`
           : undefined,
+        addressMapUrl: this.properties.functionUrl
+          ? `https://${this.properties.functionUrl.replace(/^https?:\/\//i, '').replace(/\/$/, '')}/api/getAddressMap`
+          : undefined,
         webPartClientId: this.properties.webPartClientId || undefined,
         aadHttpClient: this._aadHttpClient,
         showBusinessPhones: this.properties.showBusinessPhones ?? true,
@@ -250,7 +263,7 @@ export default class GuestSponsorInfoWebPart extends BaseClientSideWebPart<IGues
         sponsorFilter: this.properties.sponsorFilter ?? 'teams',
         requireUserMailbox: this.properties.requireUserMailbox ?? true,
         sessionCacheTtlMinutes: Math.min(480, Math.max(2, this.properties.sessionCacheTtlMinutes ?? 30)),
-        azureMapsSubscriptionKey: this.properties.azureMapsSubscriptionKey || undefined,
+        showAddressMap: this.properties.showAddressMap === true,
         externalMapProvider: getEffectiveMapProvider(
           navigator.userAgent,
           buildMapProviderConfig(this.properties)
@@ -343,6 +356,14 @@ export default class GuestSponsorInfoWebPart extends BaseClientSideWebPart<IGues
     if (this.properties.title === undefined) {
       this.properties.title = strings.TitlePlaceholder;
     }
+    // Instances saved before the map came from the Function showed it only
+    // when a key was entered; keep that choice. The key itself is useless now
+    // (the Maps account no longer accepts keys) and leaves the page on the
+    // next save.
+    if (this.properties.showAddressMap === undefined) {
+      this.properties.showAddressMap = Boolean(this.properties.azureMapsSubscriptionKey?.trim());
+    }
+    delete this.properties.azureMapsSubscriptionKey;
     // Consume the SPFx ThemeProvider service so the FluentProvider can receive the
     // host site's v8-style theme and convert it to a v9 theme via createV9Theme.
     this._themeProvider = this.context.serviceScope.consume(ThemeProvider.serviceKey);
@@ -1538,11 +1559,12 @@ export default class GuestSponsorInfoWebPart extends BaseClientSideWebPart<IGues
                     // None mode: all map links disabled — no sub-dropdowns needed
                   ]),
                   PropertyPaneHorizontalRule(),
-                  // Azure Maps key: optional inline preview image
+                  // Inline preview image, rendered by the Function with Azure Maps
                   this._sectionHeaderField('contactMapPreview', strings.PpSectionMapPreview),
                   this._descriptionField('azureMapsPreviewHint', strings.AzureMapsPreviewHint),
-                  PropertyPaneTextField('azureMapsSubscriptionKey', {
-                    label: strings.AzureMapsSubscriptionKeyFieldLabel,
+                  PropertyPaneToggle('showAddressMap', {
+                    label: strings.ShowAddressMapFieldLabel,
+                    checked: this.properties.showAddressMap === true,
                   }),
                 ] : []),
               ]

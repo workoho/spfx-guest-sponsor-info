@@ -46,6 +46,7 @@ const CopyIcon = bundleIcon(CopyFilled, CopyRegular);
 const CheckmarkIcon = bundleIcon(CheckmarkFilled, CheckmarkRegular);
 import * as strings from 'GuestSponsorInfoWebPartStrings';
 import { ISponsor } from '../services/ISponsor';
+import type { AddressMapField, AddressMapLoader } from '../services/SponsorService';
 import { buildExternalMapLink } from '../utils/mapProviderUtils';
 import { getVisualQaOverrides, type WindowHeightClass, type WindowWidthClass } from '../utils/visualQa';
 
@@ -85,8 +86,6 @@ const CITY_STATE_POSTAL_CODE_COUNTRIES = new Set([
   'ie', 'eire', 'ireland',
   'us', 'usa', 'united states', 'united states of america',
 ]);
-
-const CITY_LEVEL_MAP_ENTITY_TYPES = new Set(['Municipality', 'MunicipalitySubdivision', 'Neighbourhood', 'PostalCodeArea']);
 
 function normalizeAddressToken(value: string | undefined): string {
   return (value ?? '')
@@ -1219,8 +1218,11 @@ interface ISponsorCardProps {
   showPostalCode: boolean;
   /** Show the sponsor's state or province. */
   showState: boolean;
-  /** Optional Azure Maps subscription key used for inline preview. */
-  azureMapsSubscriptionKey: string | undefined;
+  /**
+   * Loads the inline map preview from the Azure Function. Undefined when the
+   * preview is off or unavailable; the address and map link still show.
+   */
+  loadAddressMap: AddressMapLoader | undefined;
   /** External map provider used for fallback links. 'none' disables the link. */
   externalMapProvider: 'bing' | 'google' | 'apple' | 'openstreetmap' | 'none';
   /** Show the manager section below the contact details. */
@@ -1278,7 +1280,7 @@ const SponsorCard: React.FC<ISponsorCardProps> = ({
   showStreetAddress,
   showPostalCode,
   showState,
-  azureMapsSubscriptionKey,
+  loadAddressMap,
   externalMapProvider,
   showManager,
   showPresence,
@@ -1375,74 +1377,43 @@ const SponsorCard: React.FC<ISponsorCardProps> = ({
   const [mapPreviewUrl, setMapPreviewUrl] = React.useState<string | undefined>(undefined);
   const [mapLoading, setMapLoading] = React.useState(false);
 
+  // The Function reads the address itself; the card only names the fields it
+  // shows, so the map matches the visible address. Joined to a string so the
+  // effect does not re-run on every render.
+  const mapFieldsKey = ([
+    ['street', visibleAddressComponents.streetAddress],
+    ['postalCode', visibleAddressComponents.postalCode],
+    ['city', visibleAddressComponents.city],
+    ['state', visibleAddressComponents.stateOrProvince],
+    ['country', visibleAddressComponents.country],
+  ] as Array<[AddressMapField, string | undefined]>)
+    .filter(([, value]) => Boolean(value))
+    .map(([field]) => field)
+    .join(',');
+
   React.useEffect(() => {
-    if (!isActive || !hasMapsQueryAddress || !azureMapsSubscriptionKey) {
+    if (!isActive || !mapFieldsKey || !loadAddressMap) {
       setMapPreviewUrl(undefined);
       setMapLoading(false);
       return;
     }
 
-    const controller = new AbortController();
+    let cancelled = false;
     setMapLoading(true);
-
-    const geocodeUrl = `https://atlas.microsoft.com/search/address/json?api-version=1.0&subscription-key=${encodeURIComponent(azureMapsSubscriptionKey)}&query=${encodeURIComponent(mapsQueryAddress)}&limit=1`;
-
-    fetch(geocodeUrl, { signal: controller.signal })
-      .then(async response => {
-        if (!response.ok) {
-          throw new Error(`Azure Maps geocode failed: ${response.status}`);
-        }
-        const payload = (await response.json()) as {
-          results?: Array<{
-            type?: string;
-            entityType?: string;
-            position?: { lat?: number; lon?: number };
-          }>;
-        };
-        const result = payload.results?.[0];
-        // Allow the map only when the match is specific enough to be meaningful.
-        //
-        // Precise (always show):
-        //   'Point Address'  — exact house number
-        //   'Address Range'  — number interpolated along a road
-        //   'Street'         — specific road (no house number but still very local)
-        //
-        // Geography sub-types (show only for city-level precision):
-        //   Municipality / MunicipalitySubdivision / Neighbourhood / PostalCodeArea
-        //   → "Munich, Germany" resolves here → show ✅
-        //
-        // Too vague (suppress):
-        //   Geography with entityType Country / CountrySubdivision / etc.
-        //   → "Germany" alone would land here → hide ❌
-        //   POI, Cross Street — wrong or ambiguous location
-        const matchType = result?.type;
-        const entityType = result?.entityType ?? '';
-        const isPrecise =
-          matchType === 'Point Address' ||
-          matchType === 'Address Range' ||
-          matchType === 'Street' ||
-          (matchType === 'Geography' && CITY_LEVEL_MAP_ENTITY_TYPES.has(entityType));
-        if (!isPrecise) {
-          throw new Error(`Azure Maps match too imprecise: ${matchType}/${entityType}`);
-        }
-        const position = result?.position;
-        const lat = position?.lat;
-        const lon = position?.lon;
-        if (lat === undefined || lon === undefined) {
-          throw new Error('No map coordinates returned');
-        }
-        const staticMapUrl = `https://atlas.microsoft.com/map/static/png?api-version=1.0&subscription-key=${encodeURIComponent(azureMapsSubscriptionKey)}&center=${lon},${lat}&zoom=14&width=560&height=260&pins=default||${lon}%20${lat}`;
-        setMapPreviewUrl(staticMapUrl);
+    loadAddressMap(sponsor.id, mapFieldsKey.split(',') as AddressMapField[])
+      .then(url => {
+        if (cancelled) return;
+        setMapPreviewUrl(url);
         setMapLoading(false);
       })
-      .catch(error => {
-        if ((error as Error).name === 'AbortError') return;
+      .catch(() => {
+        if (cancelled) return;
         setMapPreviewUrl(undefined);
         setMapLoading(false);
       });
 
-    return () => controller.abort();
-  }, [isActive, hasMapsQueryAddress, azureMapsSubscriptionKey, mapsQueryAddress]);
+    return () => { cancelled = true; };
+  }, [isActive, mapFieldsKey, loadAddressMap, sponsor.id]);
 
   // Delayed expand: the detail sections slide open ~300 ms after the card
   // appears, matching the Microsoft Teams People Card pattern where the header
@@ -1747,7 +1718,7 @@ const SponsorCard: React.FC<ISponsorCardProps> = ({
               </div>
               <CopyButton value={displayAddress} ariaLabel={strings.CopyAddressAriaLabel} />
             </div>
-            {azureMapsSubscriptionKey && (mapLoading || mapPreviewUrl) && (
+            {loadAddressMap && (mapLoading || mapPreviewUrl) && (
               <div className={richClasses.mapPreviewInline}>
                 {mapLoading && !mapPreviewUrl && (
                   <div className={richClasses.mapPreviewStatus}>{strings.AddressMapLoadingLabel}</div>

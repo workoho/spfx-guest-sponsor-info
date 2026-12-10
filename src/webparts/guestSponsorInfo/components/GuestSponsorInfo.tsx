@@ -11,7 +11,8 @@ import { RendererProvider } from '@griffel/react';
 import * as strings from 'GuestSponsorInfoWebPartStrings';
 import type { IGuestSponsorInfoProps } from './IGuestSponsorInfoProps';
 import { ISponsor } from '../services/ISponsor';
-import { isGuestUser, getSponsorsViaProxy, pingProxy, loadManagerPhotosViaProxy, getPresencesViaProxy } from '../services/SponsorService';
+import { isGuestUser, getSponsorsViaProxy, pingProxy, loadManagerPhotosViaProxy, getPresencesViaProxy, getAddressMapViaProxy } from '../services/SponsorService';
+import type { AddressMapLoader } from '../services/SponsorService';
 import { MOCK_SPONSORS } from '../services/MockSponsorService';
 import SponsorCard from './SponsorCard';
 import WelcomeDialog from './WelcomeDialog';
@@ -298,7 +299,8 @@ interface ISponsorListProps {
   showStreetAddress: boolean;
   showPostalCode: boolean;
   showState: boolean;
-  azureMapsSubscriptionKey: string | undefined;
+  /** Loads the inline address map; undefined when the preview is off or unavailable. */
+  loadAddressMap: AddressMapLoader | undefined;
   externalMapProvider: 'bing' | 'google' | 'apple' | 'openstreetmap' | 'none';
   showManager: boolean;
   showPresence: boolean;
@@ -324,7 +326,7 @@ interface ISponsorListProps {
 
 const noopActiveCardChange = (): void => undefined;
 
-const SponsorList: React.FC<ISponsorListProps> = React.memo(({ sponsors, hostTenantId, compact, showBusinessPhones, showMobilePhone, showWorkLocation, showCity, showCountry, showStreetAddress, showPostalCode, showState, azureMapsSubscriptionKey, externalMapProvider, showManager, showPresence, showSponsorJobTitle, showManagerJobTitle, showSponsorDepartment, showManagerDepartment, showSponsorPhoto, showManagerPhoto, useInformalAddress, onActiveCardChange, guestHasTeamsAccess, readOnlyIds, v9Theme }) => {
+const SponsorList: React.FC<ISponsorListProps> = React.memo(({ sponsors, hostTenantId, compact, showBusinessPhones, showMobilePhone, showWorkLocation, showCity, showCountry, showStreetAddress, showPostalCode, showState, loadAddressMap, externalMapProvider, showManager, showPresence, showSponsorJobTitle, showManagerJobTitle, showSponsorDepartment, showManagerDepartment, showSponsorPhoto, showManagerPhoto, useInformalAddress, onActiveCardChange, guestHasTeamsAccess, readOnlyIds, v9Theme }) => {
   const [activeId, setActiveId] = React.useState<string | null>(null);
   const showTimeout = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const hideTimeout = React.useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -424,7 +426,7 @@ const SponsorList: React.FC<ISponsorListProps> = React.memo(({ sponsors, hostTen
             showStreetAddress={showStreetAddress}
             showPostalCode={showPostalCode}
             showState={showState}
-            azureMapsSubscriptionKey={azureMapsSubscriptionKey}
+            loadAddressMap={loadAddressMap}
             externalMapProvider={externalMapProvider}
             showManager={showManager}
             showPresence={showPresence}
@@ -554,6 +556,7 @@ const GuestSponsorInfo: React.FC<IGuestSponsorInfoProps> = ({
   presenceUrl,
   pingUrl,
   photoUrl,
+  addressMapUrl,
   aadHttpClient,
   showBusinessPhones,
   showMobilePhone,
@@ -563,7 +566,7 @@ const GuestSponsorInfo: React.FC<IGuestSponsorInfoProps> = ({
   showStreetAddress,
   showPostalCode,
   showState,
-  azureMapsSubscriptionKey,
+  showAddressMap,
   externalMapProvider,
   showManager,
   showPresence,
@@ -668,6 +671,18 @@ const GuestSponsorInfo: React.FC<IGuestSponsorInfoProps> = ({
   // Signed token issued by getGuestSponsors; passed to getPresence so the function
   // can validate sponsor IDs without server-side state or extra Graph calls.
   const [presenceToken, setPresenceToken] = React.useState<string | undefined>(initialSponsorCache?.presenceToken);
+
+  // Inline address map, rendered by the Function. It gets the latest presence
+  // token through a ref, so the loader stays stable while the token renews.
+  // Demo sponsors have no real IDs, so mock mode shows no map.
+  const presenceTokenRef = React.useRef(presenceToken);
+  React.useEffect(() => { presenceTokenRef.current = presenceToken; }, [presenceToken]);
+  const loadAddressMap = React.useMemo<AddressMapLoader | undefined>(
+    () => showAddressMap && addressMapUrl && aadHttpClient && !effectiveMockMode
+      ? (userId, fields) => getAddressMapViaProxy(addressMapUrl, aadHttpClient, userId, fields, presenceTokenRef.current)
+      : undefined,
+    [showAddressMap, addressMapUrl, aadHttpClient, effectiveMockMode]
+  );
 
   // Ref that always holds the IDs of currently displayed sponsors.
   // The presence refresh interval reads this without capturing sponsors in its closure.
@@ -1247,7 +1262,7 @@ const GuestSponsorInfo: React.FC<IGuestSponsorInfoProps> = ({
             showStreetAddress={showStreetAddress}
             showPostalCode={showPostalCode}
             showState={showState}
-            azureMapsSubscriptionKey={azureMapsSubscriptionKey}
+            loadAddressMap={loadAddressMap}
             externalMapProvider={externalMapProvider}
             showManager={showManager}
             showPresence={showPresence}
@@ -1366,7 +1381,7 @@ const GuestSponsorInfo: React.FC<IGuestSponsorInfoProps> = ({
             showStreetAddress={showStreetAddress}
             showPostalCode={showPostalCode}
             showState={showState}
-            azureMapsSubscriptionKey={azureMapsSubscriptionKey}
+            loadAddressMap={loadAddressMap}
             externalMapProvider={externalMapProvider}
             showManager={showManager}
             showPresence={showPresence}

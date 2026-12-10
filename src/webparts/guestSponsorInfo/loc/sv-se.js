@@ -111,7 +111,7 @@ define([], function () {
     ShowStreetAddressFieldLabel: "Visa gata",
     ShowPostalCodeFieldLabel: "Visa postnummer",
     ShowStateFieldLabel: "Visa delstat/region",
-    AzureMapsSubscriptionKeyFieldLabel: "Azure Maps-prenumerationsnyckel",
+    ShowAddressMapFieldLabel: "Visa infogad kartförhandsvisning",
     MapProviderModeAutoLabel: "Automatiskt läge (rekommenderas)",
     MapProviderModeManualLabel: "Manuellt (samma för alla enheter)",
     MapProviderModeHint:
@@ -130,7 +130,7 @@ define([], function () {
     AddressMapProviderHint:
       "Aktivera minst stad och land — det räcker för valfri kartleverantör att visa en meningsfull plats.",
     AzureMapsPreviewHint:
-      "Lägg till din Azure Maps-prenumerationsnyckel för att visa en liten kartförhandsvisning i kontaktsektionen. Om du har distribuerat Guest Sponsor API inkluderades ett Azure Maps-konto — kopiera nyckeln från autentiseringsinställningarna. Utan nyckel visas bara kartlänken ovan.",
+      "Visar en liten karta över sponsorns adress i kontaktsektionen. Guest Sponsor API skapar den med Azure Maps-kontot från sin distribution, så ingen nyckel behövs här. Utan det kontot visas bara kartlänken ovan.",
     ShowManagerFieldLabel: "Visa chef",
     UseInformalAddressFieldLabel: "Informellt tilltal (du)",
     SponsorEligibilityGroupName: "Sponsorbehörighet",
