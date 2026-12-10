@@ -37,7 +37,7 @@ Run **only** the linter that matches the files you changed:
 | Changed files | Command |
 | --- | --- |
 | `src/**/*.{ts,tsx}` | `npm run lint:ts` |
-| `azure-function/src/**/*.ts` | `npm run lint:ts:func` |
+| `azure-function/{src,test}/**/*.ts` | `npm run lint:ts:func` |
 | `**/*.md` | `npm run lint:md` |
 | `.github/**/*.yml`, `azure.yaml`, `website/**/*.yml` | `npm run lint:yml` |
 | `azure-function/infra/**/*.bicep` | `npm run lint:bicep` |

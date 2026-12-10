@@ -150,7 +150,7 @@ development — do **not** run the full suite after every small edit:
 | Changed files | Command |
 | --- | --- |
 | `src/**/*.{ts,tsx}` | `npm run lint:ts` |
-| `azure-function/src/**/*.ts` | `npm run lint:ts:func` |
+| `azure-function/{src,test}/**/*.ts` | `npm run lint:ts:func` |
 | `**/*.md` | `npm run lint:md` |
 | `.github/**/*.yml`, `azure.yaml` | `npm run lint:yml` |
 | `scripts/*.sh` | `npm run lint:sh` |

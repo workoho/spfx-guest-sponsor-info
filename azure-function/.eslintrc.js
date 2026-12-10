@@ -23,4 +23,12 @@ module.exports = {
       { allowExpressions: true, allowTypedFunctionExpressions: true },
     ],
   },
+  overrides: [
+    {
+      // Tests are type-checked against tsconfig.test.json, which adds test/
+      // and the Jest globals; tsconfig.json covers src/ only.
+      files: ['test/**/*.ts'],
+      parserOptions: { project: './tsconfig.test.json' },
+    },
+  ],
 };

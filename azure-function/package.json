@@ -21,7 +21,8 @@
     "build:production": "npm run build && node -e \"const fs=require('fs'),pkg=JSON.parse(fs.readFileSync('package.json','utf8'));fs.cpSync('host.json','dist/host.json');pkg.main='src/getGuestSponsors.js';delete pkg.devDependencies;delete pkg.scripts;fs.writeFileSync('dist/package.json',JSON.stringify(pkg,null,2));\" && npm install --omit=dev --prefix dist",
     "prestart": "tsc",
     "start": "func start",
-    "package": "npm run build:production && cd dist && zip -r ../released-package.zip ."
+    "package": "npm run build:production && cd dist && zip -r ../released-package.zip .",
+    "test": "jest"
   },
   "main": "dist/src/*.js",
   "dependencies": {
@@ -30,7 +31,10 @@
     "@microsoft/microsoft-graph-client": "^3.0.0"
   },
   "devDependencies": {
+    "@types/jest": "^30.0.0",
     "@types/node": "22.x",
+    "jest": "^30.5.2",
+    "ts-jest": "^29.4.15",
     "typescript": "~6.0.3"
   },
   "engines": {
