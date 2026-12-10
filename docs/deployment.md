@@ -918,8 +918,9 @@ with, or download it from the same release on
 [GitHub Releases](https://github.com/workoho/spfx-guest-sponsor-info/releases)
 (`releases/download/v<version>/setup-graph-permissions.ps1`, not the
 `releases/latest` redirect). The deployment summary in Step A prints the
-pinned path or URL. Transfer it to the PAW and run it with the values from
-Step A:
+path or URL of the script that matches the deployed release; after
+`install.ps1 -Version main` it is the current `main` branch instead. Transfer
+it to the PAW and run it with the values from Step A:
 
 ```powershell
 ./setup-graph-permissions.ps1 `
