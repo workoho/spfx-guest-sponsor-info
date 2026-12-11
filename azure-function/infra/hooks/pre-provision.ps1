@@ -609,71 +609,74 @@ Initialize-DirectAzdEntraContext
 # AZURE_CLIENT_ID: so a plain re-provision never switches a running
 # installation in either direction. The derived step is stored in the azd
 # environment; the wizard clears it again on every run without
-# -SystemAssignedIdentity. "standby" and
-# "removed" are refused while the app has no user-assigned identity yet: its
-# Graph app roles would be missing at the switch.
-# True when the app's deployment storage authenticates with its user-assigned
-# identity, i.e. the app runs as that identity.
-function Test-RunsAsUserAssignedIdentity {
-  param(
-    [Parameter(Mandatory)][string]$ResourceGroupName,
-    [Parameter(Mandatory)][string]$FunctionAppName
-  )
-
-  $authType = az resource show `
-    --resource-group $ResourceGroupName `
-    --name $FunctionAppName `
-    --resource-type 'Microsoft.Web/sites' `
-    --api-version '2025-03-01' `
-    --query 'properties.functionAppConfig.deployment.storage.authentication.type' `
-    -o tsv 2>$null
-  if ($LASTEXITCODE -ne 0) {
-    throw "Could not read the deployment configuration of Function App '$FunctionAppName'."
-  }
-  return "$authType".Trim() -eq 'UserAssignedIdentity'
-}
-
+# -SystemAssignedIdentity. The app is looked up in AZURE_SUBSCRIPTION_ID,
+# where azd deploys, not in the Azure CLI's default subscription; only an
+# explicit "not found" counts as a new installation. "standby" needs the
+# user-assigned identity on the app, and "removed" is reached only from
+# "standby": the switch must have run, with a way back, before the
+# system-assigned identity and its Graph app roles are deleted.
 function Resolve-SystemIdentityStep {
   $requestedStep = Get-AzdEnvValue -Name 'AZURE_FUNCTION_SYSTEM_IDENTITY'
   $storedStep = $requestedStep
+  $subscriptionId = Get-AzdEnvValue -Name 'AZURE_SUBSCRIPTION_ID'
   $resourceGroupName = Get-AzdEnvValue -Name 'AZURE_RESOURCE_GROUP'
   $functionAppName = Get-AzdEnvValue -Name 'AZURE_FUNCTION_APP_NAME'
 
   if ($requestedStep -notin @('', 'active', 'standby', 'removed')) {
     throw "AZURE_FUNCTION_SYSTEM_IDENTITY='$requestedStep' is not one of: active, standby, removed."
   }
+  if (-not $subscriptionId) {
+    throw 'AZURE_SUBSCRIPTION_ID is not set, so the Function App cannot be looked up.'
+  }
 
-  # A list query returns an empty result for a missing app and fails only on a
-  # real error, which must not be mistaken for a fresh installation.
-  $identityType = az functionapp list `
-    --resource-group $resourceGroupName `
-    --query "[?name=='$functionAppName'].identity.type | [0]" `
-    -o tsv 2>$null
-  if ($LASTEXITCODE -ne 0) {
+  $lookupError = New-TemporaryFile
+  try {
+    $appState = @(az resource show `
+        --subscription $subscriptionId `
+        --resource-group $resourceGroupName `
+        --name $functionAppName `
+        --resource-type 'Microsoft.Web/sites' `
+        --api-version '2025-03-01' `
+        --query '[identity.type, properties.functionAppConfig.deployment.storage.authentication.type]' `
+        -o tsv 2>$lookupError)
+    $lookupFailed = $LASTEXITCODE -ne 0
+    $notFound = Select-String -LiteralPath $lookupError -Quiet `
+      -Pattern '^Code: (ResourceNotFound|ResourceGroupNotFound)$'
+  }
+  finally {
+    Remove-Item -LiteralPath $lookupError -ErrorAction SilentlyContinue
+  }
+  if ($lookupFailed -and -not $notFound) {
     throw "Could not read the identity of Function App '$functionAppName'."
   }
-  $identityType = "$identityType".Trim()
+  $identityType = if ($lookupFailed) { '' } else { "$($appState[0])".Trim() }
+  $storageAuthType = if ($lookupFailed -or $appState.Count -lt 2) { '' } else { "$($appState[1])".Trim() }
+
+  # The step the app is in now; a missing app counts as "removed".
+  $currentStep = if ($identityType -notlike '*SystemAssigned*') { 'removed' }
+  elseif ($identityType -like '*UserAssigned*' -and $storageAuthType -eq 'UserAssignedIdentity') { 'standby' }
+  else { 'active' }
 
   if (-not $requestedStep) {
-    if ($identityType -notlike '*SystemAssigned*') {
-      $requestedStep = 'removed'
-    }
-    elseif ($identityType -like '*UserAssigned*' -and (Test-RunsAsUserAssignedIdentity -ResourceGroupName $resourceGroupName -FunctionAppName $functionAppName)) {
-      $requestedStep = 'standby'
-    }
-    else {
-      $requestedStep = 'active'
+    $requestedStep = $currentStep
+    if ($requestedStep -eq 'active') {
       Write-Host ''
       Write-Host 'The Function App still runs as its system-assigned identity.'
       Write-Host 'This provision keeps it on that identity and gives the user-assigned identity its Azure roles.'
       Write-Host 'Next steps: docs/deployment.md, "Moving to the user-assigned managed identity".'
     }
   }
-  elseif ($requestedStep -ne 'active' -and $identityType -eq 'SystemAssigned') {
+  elseif ($requestedStep -eq 'standby' -and $identityType -eq 'SystemAssigned') {
     throw @(
-      "AZURE_FUNCTION_SYSTEM_IDENTITY='$requestedStep' needs the user-assigned identity, which Function App '$functionAppName' does not have yet.",
+      "AZURE_FUNCTION_SYSTEM_IDENTITY='standby' needs the user-assigned identity, which Function App '$functionAppName' does not have yet.",
       'Provision once with: azd env set AZURE_FUNCTION_SYSTEM_IDENTITY active',
       'Then grant its Graph app roles before you switch.'
+    ) -join ' '
+  }
+  elseif ($requestedStep -eq 'removed' -and $currentStep -eq 'active') {
+    throw @(
+      "AZURE_FUNCTION_SYSTEM_IDENTITY='removed' would delete the identity Function App '$functionAppName' runs as now.",
+      'Switch first, and check the app, with: azd env set AZURE_FUNCTION_SYSTEM_IDENTITY standby'
     ) -join ' '
   }
 
