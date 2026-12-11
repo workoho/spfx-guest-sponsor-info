@@ -44,7 +44,7 @@ async function checkGitHubRelease(_timer: Timer, context: InvocationContext): Pr
         // Identify our caller to GitHub for rate-limit attribution / logging.
         'User-Agent': `guest-sponsor-info-function/${currentVersion}`,
       },
-      // AbortSignal.timeout() is available in Node.js 17.3+; we target 22.x.
+      // AbortSignal.timeout() is available since Node.js 17.3.
       signal: AbortSignal.timeout(10_000),
     });
   } catch (err) {

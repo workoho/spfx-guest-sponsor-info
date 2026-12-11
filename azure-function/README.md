@@ -7,7 +7,7 @@
 Part of [**Guest Sponsor Info**](../README.md) — a SharePoint Online web part
 for guest landing pages in Microsoft Entra resource tenants.
 
-HTTP-triggered Azure Function (Node.js 22, Azure Functions v4) that acts as a
+HTTP-triggered Azure Function (Node.js 24, Azure Functions v4) that acts as a
 proxy between the SharePoint web part and Microsoft Graph.
 
 For deployment instructions and administration, see

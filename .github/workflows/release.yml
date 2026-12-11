@@ -39,8 +39,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
         with:
-          # Pin to the major version required by the engines field in package.json.
-          node-version: "22"
+          node-version-file: .tool-versions
           cache: "npm"
 
       # Extract the semver string from the tag (strip the leading "v").
