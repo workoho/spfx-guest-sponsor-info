@@ -32,7 +32,7 @@ processing happens within your own Microsoft 365 and Azure tenant boundaries.
 
 If you are looking specifically for Azure deployment attribution and opt-out,
 see the [Telemetry page](/en/telemetry/). For the operational rollout steps,
-see the [Setup Guide](/en/setup/).
+see the [Setup Reference](/en/setup/).
 
 ## Key Principles
 

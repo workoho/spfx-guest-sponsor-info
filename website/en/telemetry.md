@@ -67,7 +67,7 @@ Or, when running `deploy-azure.ps1` directly from an extracted infra ZIP:
 ./deploy-azure.ps1 -EnableTelemetry $false
 ```
 
-If you are still deploying the solution, the [Setup Guide](/en/setup/)
+If you are still deploying the solution, the [Setup Reference](/en/setup/)
 describes where this fits into the overall rollout.
 
 ## Contact

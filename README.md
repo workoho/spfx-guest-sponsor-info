@@ -112,17 +112,22 @@ this web part, is a Platinum EasyLife 365 partner and happy to advise.
 
 ### 1. Install the web part
 
-The web part is available in the
-[**Microsoft commercial marketplace (AppSource)**](https://appsource.microsoft.com/).
+The web part is distributed through
+[GitHub Releases](https://github.com/workoho/spfx-guest-sponsor-info/releases),
+not through the Microsoft commercial marketplace. The
+[Install page](https://guest-sponsor-info.workoho.cloud/en/install/) on the
+website walks SharePoint administrators through the same steps without the
+technical background.
 
 **Install via SharePoint Admin Center:**
 
-1. Open **SharePoint Admin Center → More features → Apps → Open**.
-2. Click **Get apps from marketplace** and search for *Guest Sponsor Info*.
-3. Select the app and click **Get it now** — it deploys to the Tenant App
-   Catalog automatically. A Site Collection Administrator must then add the
-   app to the desired site via **Site Contents → Add an app → Guest Sponsor
-   Info** before the web part appears in the page editor.
+1. Download `guest-sponsor-info.sppkg` from the
+   [latest release](https://github.com/workoho/spfx-guest-sponsor-info/releases/latest).
+2. Open **SharePoint Admin Center → More features → Apps → Open**, select
+   **Upload**, choose the `.sppkg` file, and select **Enable app**.
+3. A Site Collection Administrator then adds the app to the landing page
+   site via **Site Contents → New → App → Guest Sponsor Info** before the
+   web part appears in the page editor.
 
 The web part requests no Microsoft Graph permissions of its own — the
 **API access** queue will remain empty. All Graph data is fetched

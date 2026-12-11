@@ -1,18 +1,25 @@
 ---
 layout: doc
 lang: en
-title: Setup Guide
+title: Setup Reference
 permalink: /en/setup/
 description: >-
-  Step-by-step setup guide for a SharePoint guest landing page with Guest
-  Sponsor Info and the Guest Sponsor API — Azure setup, SharePoint guest
-  access, and sponsor visibility.
+  Setup reference for Guest Sponsor Info and the Guest Sponsor API: the
+  reasons behind each install step, the alternatives, the exact Azure and
+  Entra roles, and how to plan the SharePoint guest landing page.
 lead: >-
-  Implementation guide for SharePoint and Azure administrators who want
-  cleaner guest onboarding, reliable SharePoint guest access, and visible
-  sponsors on the landing page.
+  The background to every step on the Install page, plus the alternatives:
+  a site collection app catalog instead of the Public CDN, PnP PowerShell,
+  least-privilege Azure roles, deployment from a Privileged Access
+  Workstation, and planning the landing page itself.
 github_doc: deployment.md
 ---
+
+> [!TIP]
+> **Installing for the first time?** The
+> [Install page]({{ '/en/install/' | relative_url }}) takes you through one
+> path in numbered steps. Come back here when you need the reasons behind a
+> step or a different way to do it.
 
 ## Overview
 
@@ -47,7 +54,7 @@ Guest Sponsor Info setup has three phases:
 
 ### Before you begin
 
-This guide assumes a dedicated **SharePoint landing page** as the first
+This page assumes a dedicated **SharePoint landing page** as the first
 reliable destination for guest users. If your invitation
 process or governance tooling supports a custom redirect URL, point it to that
 page instead of a generic My Apps destination. My Apps is designed for app
@@ -150,26 +157,27 @@ See also:
 - [Modernize your root site](https://learn.microsoft.com/sharepoint/modern-root-site)
 - [Plan, build, and launch a SharePoint home site](https://learn.microsoft.com/viva/connections/home-site-plan)
 
-### Install from Microsoft AppSource
+### Install the web part package
 
-> [!IMPORTANT]
-> **AppSource listing pending review** — The web part has been submitted to the
-> Microsoft commercial marketplace and is currently awaiting approval. The
-> installation steps below describe the process once the listing is live. If
-> you need to deploy before approval, use the
-> [deployment guide on GitHub](https://github.com/workoho/spfx-guest-sponsor-info/blob/main/docs/deployment.md)
-> for the non-AppSource path.
-
-The web part is available in the
-[**Microsoft commercial marketplace (AppSource)**](https://appsource.microsoft.com/).
-Installing from there deploys it tenant-wide via the Tenant App Catalog — no
-file upload or manual deployment required.
+The web part is distributed as a release package on GitHub, not through the
+Microsoft commercial marketplace. Each release carries
+`guest-sponsor-info.sppkg`, a `checksums.txt` with its SHA256 hash, and a
+GitHub build provenance attestation. The
+[deployment guide on GitHub](https://github.com/workoho/spfx-guest-sponsor-info/blob/main/docs/deployment.md#integrity-check-before-package-upload)
+shows how to verify both before upload.
 
 **Install via SharePoint Admin Center:**
 
-1. Open **SharePoint Admin Center → More features → Apps → Open**.
-2. Click **Get apps from marketplace** and search for *Guest Sponsor Info*.
-3. Select the app and click **Get it now**.
+1. Download `guest-sponsor-info.sppkg` from the
+   [latest release](https://github.com/workoho/spfx-guest-sponsor-info/releases/latest).
+2. Open **SharePoint Admin Center → More features → Apps → Open**.
+3. Select **Upload**, choose the `.sppkg` file, then select **Enable app**
+   in the panel that opens.
+
+If the Tenant App Catalog does not exist yet, opening **Apps** creates it.
+To keep the package out of the tenant-wide catalog entirely, a Site
+Collection App Catalog on the landing page site is the alternative; the
+deployment guide covers it as Option B.
 
 The solution uses `skipFeatureDeployment: false` — the web part does **not**
 become available tenant-wide automatically. After the Tenant App Catalog
@@ -183,7 +191,7 @@ by the companion Azure Function using its Managed Identity.
 
 ### Make the web part accessible to guests
 
-When installed via AppSource or the Tenant App Catalog, the web part JavaScript
+When installed via the Tenant App Catalog, the web part JavaScript
 bundle is served from the Tenant App Catalog's `ClientSideAssets` library.
 B2B guest users cannot access this library before authenticating to the host
 tenant, which is not guaranteed before the page load. If guests cannot load

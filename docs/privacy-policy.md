@@ -2,7 +2,7 @@
 
 **Product:** Guest Sponsor Info for Microsoft Entra B2B\
 **Publisher:** Workoho GmbH\
-**Effective date:** 2026-03-25
+**Effective date:** 2026-12-10
 
 ---
 
@@ -160,14 +160,12 @@ GitHub's
 
 ---
 
-## Microsoft AppSource / SharePoint Store
+## Commitments
 
-The Solution is submitted to the Microsoft AppSource marketplace and the
-SharePoint Store. By installing it, your organisation accepts these policies
-in addition to the
-[Microsoft Marketplace Terms](https://learn.microsoft.com/en-us/legal/marketplace/marketplace-terms).
-
-The following commitments apply to the Solution as a marketplace offering:
+The Solution is distributed through
+[GitHub Releases](https://github.com/workoho/spfx-guest-sponsor-info/releases),
+not through the Microsoft AppSource marketplace or the SharePoint Store.
+The following commitments apply to the Solution:
 
 - **No hidden data collection.** The Solution does not phone home, embed
   analytics SDKs, or transmit telemetry to any Workoho-controlled endpoint.

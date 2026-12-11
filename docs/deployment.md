@@ -50,13 +50,15 @@ are doing a first-time rollout end to end, complete the phases in that order.
 
 ### Step 1 - Install the web part
 
-### Integrity check before package upload (GitHub Releases path)
+The web part is distributed through
+[GitHub Releases](https://github.com/workoho/spfx-guest-sponsor-info/releases),
+not through the Microsoft commercial marketplace. For a single
+step-by-step path without the alternatives below, see the
+[Install page](https://guest-sponsor-info.workoho.cloud/en/install/).
 
-For **Tenant App Catalog** and **Site Collection App Catalog** deployments,
-verify the downloaded `.sppkg` before upload.
+### Integrity check before package upload
 
-If you use **Microsoft AppSource**, this step is not required because the package is
-delivered through the Microsoft marketplace channel.
+Verify the downloaded `.sppkg` before upload.
 
 > **Minimum:** verify SHA256 against `checksums.txt`.
 >
@@ -91,45 +93,11 @@ Checksum verification gives the same transfer/tamper detection whether files
 were downloaded by browser or CLI. Attestation adds build provenance
 verification on top.
 
-#### Option A - Install from Microsoft AppSource
+#### Option A — Use a Tenant App Catalog (recommended)
 
-The web part is available in the
-[**Microsoft commercial marketplace (AppSource)**](https://appsource.microsoft.com/).
-Installing from there places the package in the Tenant App Catalog — no
-manual file upload or Site Collection App Catalog setup required.
-
-**Install via SharePoint Admin Center:**
-
-1. Open [**SharePoint Admin Center → More features → Apps → Open**](https://admin.microsoft.com/sharepoint).
-2. Click **Get apps from marketplace** and search for *Guest Sponsor Info*.
-3. Select the app and click **Get it now**.
-
-The solution uses `skipFeatureDeployment: false`. The web part is **not**
-automatically available on all pages after installation. A Site Collection
-Administrator must first add the app to the desired site:
-**Site Contents → Add an app → Guest Sponsor Info**.
-This is intentional — it prevents the web part from being accidentally placed
-on unintended sites.
-
-The web part requests no Microsoft Graph permissions of its own — the
-**SharePoint Admin Center → Advanced → API access** queue will remain empty.
-All Microsoft Graph data is fetched server-side by the companion Azure Function using
-its Managed Identity.
-
----
-
-#### Option B — Use a Tenant App Catalog
-
-**This option does not use the Microsoft commercial marketplace.** Download the
-`.sppkg` from
-[GitHub Releases](https://github.com/workoho/spfx-guest-sponsor-info/releases)
-instead.
-
-Use this option when you want a tenant-wide package source without relying on
-Microsoft AppSource.
-
-<details>
-<summary>Expand Tenant App Catalog instructions</summary>
+Use this option unless the landing-page site must stay isolated from the
+tenant App Catalog. Guests then load the bundle through the Office 365 Public
+CDN ([Step 2](#step-2---make-the-web-part-accessible-to-guest-users)).
 
 > A tenant App Catalog is *not* provisioned automatically on a fresh Microsoft
 > 365 tenant. If it has not been created, open
@@ -158,22 +126,20 @@ Microsoft AppSource.
    > (**Site Contents** → hover the app → **Remove**) and add it again via
    > **Add an app**.
 
-</details>
+The web part requests no Microsoft Graph permissions of its own — the
+**SharePoint Admin Center → Advanced → API access** queue will remain empty.
+All Microsoft Graph data is fetched server-side by the companion Azure
+Function using its Managed Identity.
 
 ---
 
-#### Option C — Use a Site Collection App Catalog
+#### Option B — Use a Site Collection App Catalog
 
-As an alternative to the AppSource / Tenant App Catalog path, deploy the web
+As an alternative to the Tenant App Catalog path, deploy the web
 part bundle in a Site Collection App Catalog directly on the guest landing page
 site. This bypasses the Tenant App Catalog entirely — the bundle is served from
 a library the guest already has access to. No CDN configuration or separate
 Everyone grant on the App Catalog is needed.
-
-**This option does not use the Microsoft commercial marketplace.** Download the
-`.sppkg` from
-[GitHub Releases](https://github.com/workoho/spfx-guest-sponsor-info/releases)
-instead.
 
 Use this option when the landing-page site must stay isolated from the tenant
 App Catalog and you are prepared to manage a site-scoped deployment path.
@@ -293,7 +259,7 @@ Add-PnPSiteCollectionAppCatalog -Site "https://<tenant>.sharepoint.com/sites/<la
 
 ### Step 2 - Make the web part accessible to guest users
 
-When installed via AppSource or the Tenant App Catalog, the web part JavaScript
+When installed via the Tenant App Catalog, the web part JavaScript
 bundle is served from the Tenant App Catalog's `ClientSideAssets` library by
 default. B2B guest users cannot access this library before authenticating to
 the host tenant — which is not guaranteed before the page load. If guests

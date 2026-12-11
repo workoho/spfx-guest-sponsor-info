@@ -76,7 +76,7 @@ Oder direkt über `deploy-azure.ps1` aus einem entpackten Infra-ZIP:
 ```
 
 Wenn Sie die Lösung gerade erst bereitstellen, beschreibt die
-[Setup-Anleitung](/de/setup/), an welcher Stelle dies in den Gesamt-Rollout
+[Setup-Referenz](/de/setup/), an welcher Stelle dies in den Gesamt-Rollout
 gehört.
 
 ## Kontakt

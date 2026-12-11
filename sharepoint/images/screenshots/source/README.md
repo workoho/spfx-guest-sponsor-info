@@ -2,14 +2,15 @@
 
 Source files for:
 
-- 5-graphic AppSource carousel set (1366×768 JPG) — every graphic includes
-  at least one real product screenshot (Microsoft AppSource reviewer requirement)
+- 5-graphic screenshot set (1366×768 JPG) that `config/package-solution.json`
+  lists under `screenshotPaths`, so the app catalog shows them on the app's
+  details page — every graphic includes at least one real product screenshot
 - Open Graph social card (1200×630 JPG) for the website
 
 ## What's in here
 
 ```txt
-marketplace/
+source/
 ├── 01-hero.html                  ← "Let your guests know who to call."
 ├── 02-where-guests-land.html     ← "Where your guests land."
 ├── 03-live-cards.html            ← "Real photos. Real titles. Real reach."
@@ -61,7 +62,7 @@ Each HTML file declares its own canvas size via a meta tag near the top:
 ```
 
 The render script reads this and renders at the matching viewport. If the tag
-is missing, it falls back to **1366×768** (AppSource carousel format).
+is missing, it falls back to **1366×768** (screenshot set format).
 
 The 5 carousel files don't need this tag — they use the default. The OG card
 sets it to **1200×630**.
@@ -157,7 +158,7 @@ pip install playwright pillow
 playwright install chromium
 ```
 
-Then from the `marketplace/` directory:
+Then from the `source/` directory:
 
 ```bash
 # Render all HTML files
@@ -176,7 +177,7 @@ PIL:
 ```python
 from PIL import Image
 
-# AppSource carousel — 1366x768
+# Screenshot set — 1366x768
 for f in ['01-hero.jpg', '02-where-guests-land.jpg', '03-live-cards.jpg',
           '04-honest-teams.jpg', '05-easy-to-install.jpg']:
     Image.open(f'renders/{f}').resize((1366, 768), Image.LANCZOS).save(

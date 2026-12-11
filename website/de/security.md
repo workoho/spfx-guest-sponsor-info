@@ -98,8 +98,10 @@ Die stärksten aktuellen Vertrauenssignale sind:
 Zusammen machen diese Signale die Lösung leichter bewertbar, leichter
 freigabefähig und leichter in Enterprise-Governance-Prozesse integrierbar.
 
-Wo passend, kann die Distribution über den Microsoft Commercial Marketplace
-zusätzlich die Auffindbarkeit und die interne Beschaffungsabstimmung erleichtern.
+Jedes Release-Paket wird mit einer SHA256-Prüfsumme und einer
+GitHub-Build-Provenance-Attestierung ausgeliefert. So kann ein Security-Team
+prüfen, dass die freigegebene Datei die ist, die die Release-Pipeline gebaut
+hat.
 
 ## Was Enterprise-Kunden prüfen können
 

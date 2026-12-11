@@ -100,10 +100,10 @@ but the current responsible contact inside the tenant.
 <div class="doc-cta-box">
   <div>
     <p class="doc-cta-title">Use the sponsor relationship on purpose</p>
-    <p class="doc-cta-sub">Start with the Why page or go straight to the setup guide.</p>
+    <p class="doc-cta-sub">Start with the Why page or go straight to the install steps.</p>
   </div>
   <div class="doc-cta-actions">
     <a href="{{ '/en/why/' | relative_url }}" class="btn btn-outline">Why this exists</a>
-    <a href="{{ '/en/setup/' | relative_url }}" class="btn btn-teal">Setup Guide</a>
+    <a href="{{ '/en/install/' | relative_url }}" class="btn btn-teal">Install</a>
   </div>
 </div>
