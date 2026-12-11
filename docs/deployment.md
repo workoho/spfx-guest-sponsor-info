@@ -42,6 +42,7 @@ are doing a first-time rollout end to end, complete the phases in that order.
   - [Step 4 - Record the deployment outputs](#step-4---record-the-deployment-outputs)
   - [Step 5 - Configure the web part](#step-5---configure-the-web-part)
   - [Advanced scenario - Deploy from a Privileged Access Workstation (PAW)](#advanced-scenario---deploy-from-a-privileged-access-workstation-paw)
+  - [Moving to the user-assigned managed identity](#moving-to-the-user-assigned-managed-identity)
 - [Administration and Operations](#administration-and-operations)
 
 ---
@@ -1045,6 +1046,131 @@ to find object IDs and confirm the result afterwards.
 > permanent ownership grants on the managed identity's service principal.
 
 </details>
+
+### Moving to the user-assigned managed identity
+
+The Function App runs as a user-assigned managed identity named
+`<function-app-name>-id`. Installations deployed with an earlier release ran
+as the Function App's system-assigned identity. This section moves such an
+installation over without an outage. A new installation needs none of it.
+
+**Does this apply to you?** In the Azure portal, open the Function App →
+**Settings** → **Identity**. If **System assigned** shows **Status: On** and
+the **User assigned** tab is empty, or lists `<function-app-name>-id` while you
+have not finished step 3 below, it does.
+
+**Why three steps.** Two delays decide the order. Azure role assignments can
+take up to 10 minutes to take effect. Microsoft Graph app roles travel inside
+the access token, and Azure caches a managed identity's tokens for about 24
+hours, so an identity that asks for a Graph token before it holds its app
+roles keeps getting a token without them. The user-assigned identity therefore
+receives every role first and is used only afterwards, and the system-assigned
+identity keeps its roles until the switch has proven itself.
+
+| Step | Value of `-SystemAssignedIdentity` | The app runs as | System-assigned identity |
+|---|---|---|---|
+| 1 | `active` | system-assigned identity | attached, keeps its roles |
+| 2 | `standby` | user-assigned identity | attached, keeps its roles (rollback) |
+| 3 | `removed` | user-assigned identity | removed, its role assignments deleted |
+
+Each step is one run of the deployment wizard from
+[Step 2](#step-2---run-the-deployment-wizard) with the parameter added to the
+`install.ps1` command, for example:
+
+```powershell
+& ([scriptblock]::Create((iwr 'https://raw.githubusercontent.com/workoho/spfx-guest-sponsor-info/main/azure-function/infra/install.ps1').Content)) -SystemAssignedIdentity standby
+```
+
+Without the parameter the deployment keeps the step the app is in now, so a
+routine update never switches the identity. If you run `azd provision`
+directly, set the step in the azd environment instead:
+`azd env set AZURE_FUNCTION_SYSTEM_IDENTITY standby`.
+
+#### Step 1 — Add the user-assigned identity (`active`)
+
+Run the deployment wizard of the new release. Passing `-SystemAssignedIdentity active`
+is optional here: the deployment picks it for an app that still runs as its
+system-assigned identity, and the wizard says so.
+
+This run creates `<function-app-name>-id` and gives it the same Azure roles
+the app has: Storage Blob Data Owner and Storage Table Data Contributor on the
+storage account, Monitoring Metrics Publisher on Application Insights, and
+Azure Maps Search and Render Data Reader on the Azure Maps account. The app
+keeps running as its system-assigned identity.
+
+The Microsoft Graph app roles go to the new identity as well:
+
+- With **Privileged Role Administrator** active, the wizard assigns them at
+  the end of the run.
+- With `-SkipGraphRoleAssignments $true`, run `setup-graph-permissions.ps1`
+  with the `managedIdentityObjectId` the wizard prints, as in
+  [Step B of the PAW scenario](#step-b--on-the-paw-assign-graph-permissions).
+  This is the object ID of `<function-app-name>-id`, not of the Function App.
+
+Before step 2, check that `<function-app-name>-id` holds the Graph app roles:
+Microsoft Entra admin center → **Enterprise applications** → filter
+**Application type: Managed Identities** → `<function-app-name>-id` →
+**Permissions**. `User.Read.All` must be listed; the three optional roles
+should be listed where your tenant offers them. Then wait at least 10 minutes
+after the run, so the Azure role assignments are in effect.
+
+#### Step 2 — Switch the app (`standby`)
+
+Run the wizard with `-SystemAssignedIdentity standby`. The app now runs as
+`<function-app-name>-id`: the deployment sets `AZURE_CLIENT_ID`,
+`AzureWebJobsStorage__clientId` and the client ID in
+`APPLICATIONINSIGHTS_AUTHENTICATION_STRING`, and points the deployment storage
+at the identity. Changing the app settings restarts the app.
+
+The deployment refuses `standby` and `removed` for an app that has no
+user-assigned identity yet, so step 1 cannot be skipped by mistake.
+
+Check the installation: open the landing page as a guest or with the web
+part's diagnostics, and look for new failures in Application Insights. If
+anything fails, run the wizard with `-SystemAssignedIdentity active`. The app
+then runs as its system-assigned identity again, which still holds all its
+roles.
+
+#### Step 3 — Remove the system-assigned identity (`removed`)
+
+Once the installation has worked for a while in step 2, run the wizard with
+`-SystemAssignedIdentity removed`. This run takes the system-assigned identity
+off the Function App, which deletes it from Microsoft Entra ID together with
+its Microsoft Graph app role assignments. Its Azure role assignments leave the
+template, and the deployment stack deletes them.
+
+This step cannot be undone: switching the system-assigned identity on again
+creates a new identity without any roles.
+
+Afterwards, check **Access control (IAM)** → **Role assignments** on the
+resource group. Azure does not delete role assignments of a deleted identity
+by itself; the deployment stack does here. Should an assignment shown as
+**Identity not found** remain, remove it.
+
+#### Sources
+
+Checked against Microsoft Learn on 2026-12-11:
+
+- [App settings reference for Azure Functions](https://learn.microsoft.com/azure/azure-functions/functions-app-settings#azurewebjobsstorage__clientid):
+  `AzureWebJobsStorage__clientId` and the user-assigned form of
+  `APPLICATIONINSIGHTS_AUTHENTICATION_STRING`; without a client ID the host
+  uses the system-assigned identity.
+- [Use managed identities for App Service and Azure Functions](https://learn.microsoft.com/azure/app-service/overview-managed-identity):
+  an app can have both identity types at once; removing the system-assigned
+  identity deletes it from Microsoft Entra ID; the token cache of about
+  24 hours.
+- [Managed identity best practice recommendations](https://learn.microsoft.com/entra/identity/managed-identities-azure-resources/managed-identity-best-practice-recommendations):
+  role and app-role changes only arrive with a new token; role assignments
+  of a deleted identity stay as **Identity not found**.
+- [Troubleshoot Azure RBAC](https://learn.microsoft.com/azure/role-based-access-control/troubleshooting#azure-role-assignments):
+  up to 10 minutes until a role assignment takes effect.
+- [Create and manage function apps in the Flex Consumption plan](https://learn.microsoft.com/azure/azure-functions/flex-consumption-how-to#configure-deployment-settings):
+  deployment storage authenticated with a user-assigned identity.
+- [Create and deploy Azure deployment stacks in Bicep](https://learn.microsoft.com/azure/azure-resource-manager/bicep/deployment-stacks#update-deployment-stacks):
+  with `actionOnUnmanage` set to delete, an update deletes the resources the
+  template no longer declares.
+- [ManagedIdentityCredential class](https://learn.microsoft.com/javascript/api/@azure/identity/managedidentitycredential):
+  the client ID of a user-assigned identity is passed to the constructor.
 
 ---
 

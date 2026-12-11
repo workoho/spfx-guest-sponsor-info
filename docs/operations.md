@@ -302,4 +302,9 @@ are derived automatically when possible. If
 `AZURE_SKIP_GRAPH_ROLE_ASSIGNMENTS=true` is set, finish with
 `setup-graph-permissions.ps1` afterwards.
 
+An installation that still runs as the Function App's system-assigned identity
+stays on it during such a run. Moving it to the user-assigned identity takes
+three runs, described in
+[Moving to the user-assigned managed identity](deployment.md#moving-to-the-user-assigned-managed-identity).
+
 </details>

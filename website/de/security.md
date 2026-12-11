@@ -58,7 +58,7 @@ Die aktuell empfohlene Bereitstellung nutzt ein mehrschichtiges Modell:
   bevor der Function-Code ausgeführt wird
 - Produktionsanfragen werden auf Tenant, Audience und erwartete Claims der
   aufrufenden Anwendung validiert
-- Der Zugriff auf Microsoft Graph erfolgt über eine system-assigned Managed
+- Der Zugriff auf Microsoft Graph erfolgt über eine user-assigned Managed
   Identity, nicht über gespeicherte Secrets
 - Folgeanfragen für Presence und Fotos sind auf die für den Aufrufer
   autorisierte Sponsor-Menge beschränkt

@@ -56,7 +56,7 @@ The current recommended deployment uses a layered model:
   function code runs
 - Production requests are validated for tenant, audience, and expected calling
   application claims
-- Microsoft Graph access uses a system-assigned Managed Identity, not stored
+- Microsoft Graph access uses a user-assigned Managed Identity, not stored
   secrets
 - Presence and photo follow-up requests are scoped to the caller's authorized
   sponsor set
