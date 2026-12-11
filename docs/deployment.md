@@ -1124,7 +1124,9 @@ at the identity. Changing the app settings restarts the app.
 
 The deployment refuses `standby` for an app that has no user-assigned
 identity yet, and `removed` for an app that still runs as its system-assigned
-identity, so neither step 1 nor step 2 can be skipped by mistake.
+identity, so neither step 1 nor step 2 can be skipped by mistake. It also
+refuses `active` for a new installation and after step 3, where a new
+system-assigned identity would have no Graph app roles.
 
 Check the installation: open the landing page as a guest or with the web
 part's diagnostics, and look for new failures in Application Insights. If

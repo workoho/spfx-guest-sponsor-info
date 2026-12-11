@@ -614,7 +614,9 @@ Initialize-DirectAzdEntraContext
 # explicit "not found" counts as a new installation. "standby" needs the
 # user-assigned identity on the app, and "removed" is reached only from
 # "standby": the switch must have run, with a way back, before the
-# system-assigned identity and its Graph app roles are deleted.
+# system-assigned identity and its Graph app roles are deleted. "active" is
+# refused for a new app and after "removed": a system-assigned identity
+# created then has no Graph app roles.
 function Resolve-SystemIdentityStep {
   $requestedStep = Get-AzdEnvValue -Name 'AZURE_FUNCTION_SYSTEM_IDENTITY'
   $storedStep = $requestedStep
@@ -671,6 +673,12 @@ function Resolve-SystemIdentityStep {
       "AZURE_FUNCTION_SYSTEM_IDENTITY='standby' needs the user-assigned identity, which Function App '$functionAppName' does not have yet.",
       'Provision once with: azd env set AZURE_FUNCTION_SYSTEM_IDENTITY active',
       'Then grant its Graph app roles before you switch.'
+    ) -join ' '
+  }
+  elseif ($requestedStep -eq 'active' -and $currentStep -eq 'removed') {
+    throw @(
+      "AZURE_FUNCTION_SYSTEM_IDENTITY='active' would run Function App '$functionAppName' as a new system-assigned identity without Graph app roles.",
+      'Unset it with: azd env set AZURE_FUNCTION_SYSTEM_IDENTITY ""'
     ) -join ' '
   }
   elseif ($requestedStep -eq 'removed' -and $currentStep -eq 'active') {

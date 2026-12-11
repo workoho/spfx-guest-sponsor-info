@@ -571,7 +571,9 @@ prepare_direct_azd_entra_inputs
 # explicit "not found" counts as a new installation. "standby" needs the
 # user-assigned identity on the app, and "removed" is reached only from
 # "standby": the switch must have run, with a way back, before the
-# system-assigned identity and its Graph app roles are deleted.
+# system-assigned identity and its Graph app roles are deleted. "active" is
+# refused for a new app and after "removed": a system-assigned identity
+# created then has no Graph app roles.
 resolve_system_identity_step() {
   local requested_step
   local stored_step
@@ -645,6 +647,10 @@ resolve_system_identity_step() {
     echo "ERROR: AZURE_FUNCTION_SYSTEM_IDENTITY='standby' needs the user-assigned identity, which Function App '${function_app_name}' does not have yet." >&2
     echo 'Provision once with: azd env set AZURE_FUNCTION_SYSTEM_IDENTITY active' >&2
     echo 'Then grant its Graph app roles before you switch.' >&2
+    exit 1
+  elif [[ "${requested_step}" == 'active' && "${current_step}" == 'removed' ]]; then
+    echo "ERROR: AZURE_FUNCTION_SYSTEM_IDENTITY='active' would run Function App '${function_app_name}' as a new system-assigned identity without Graph app roles." >&2
+    echo 'Unset it with: azd env set AZURE_FUNCTION_SYSTEM_IDENTITY ""' >&2
     exit 1
   elif [[ "${requested_step}" == 'removed' && "${current_step}" == 'active' ]]; then
     echo "ERROR: AZURE_FUNCTION_SYSTEM_IDENTITY='removed' would delete the identity Function App '${function_app_name}' runs as now." >&2
