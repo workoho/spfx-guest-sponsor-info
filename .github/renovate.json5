@@ -214,7 +214,7 @@
     },
 
     // This repository's own rules: the holds of .github/dependabot.yml,
-    // and the ones the files Dependabot never read need — .nvmrc, engines,
+    // and the ones the files Dependabot never read need — .tool-versions, engines,
     // a workflow's node-version and ruby-version, mise.toml.
     {
       // Coupled to SPFx 1.23 and moved by hand in the SPFx upgrade (#149),
@@ -262,7 +262,7 @@
       // By depName, because a workflow's node-version comes from
       // actions/node-versions; mise stays out, so the dry-run task's Node
       // keeps the rule above.
-      matchManagers: ['nvm', 'npm', 'github-actions'],
+      matchManagers: ['asdf', 'npm', 'github-actions'],
       matchDepNames: ['node', '@types/node'],
       matchUpdateTypes: ['major'],
       enabled: false,
