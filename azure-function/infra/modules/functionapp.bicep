@@ -63,6 +63,8 @@ param systemAssignedIdentity string
 // ── Derived values ────────────────────────────────────────────────────────────
 
 var appServicePlanName = '${functionAppName}-plan'
+// The scripts derive this name from the app name (post-provision hooks,
+// deploy-azure.ps1, setup-graph-permissions.ps1): keep the suffix in step.
 var managedIdentityName = '${functionAppName}-id'
 // The system-assigned identity stays attached until the migration step
 // "removed"; the app runs as it only in step "active".

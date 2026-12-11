@@ -876,16 +876,10 @@ if (-not $_whatIf) {
       $_resourceId = $_miSpResp.alternativeNames |
       Where-Object { $_ -match '^/subscriptions/' } |
       Select-Object -First 1
-      $_appResourceId = $null
       if ($_resourceId -match
-        '^(/subscriptions/[^/]+/resourceGroups/[^/]+)/providers/Microsoft\.ManagedIdentity/userAssignedIdentities/(.+)-id$') {
-        $_appResourceId = "$($Matches[1])/providers/Microsoft.Web/sites/$($Matches[2])"
-      }
-      elseif ($_resourceId -match '^/subscriptions/[^/]+/resourceGroups/[^/]+/providers/Microsoft\.Web/sites/[^/]+$') {
-        $_appResourceId = $_resourceId
-      }
-      if ($_appResourceId) {
-        $_appName = ($_appResourceId -split '/')[-1]
+        '^(/subscriptions/[^/]+/resourceGroups/[^/]+)/providers/(?:Microsoft\.ManagedIdentity/userAssignedIdentities/(?<app>.+)-id|Microsoft\.Web/sites/(?<app>[^/]+))$') {
+        $_appName = $Matches['app']
+        $_appResourceId = "$($Matches[1])/providers/Microsoft.Web/sites/$_appName"
         $_functionAppUrl = "https://$_appName.azurewebsites.net"
         # Portal deep link to the Function App Overview (Restart button is in the toolbar)
         $_functionAppPortalUrl = "https://portal.azure.com/#@$TenantId/resource$_appResourceId/appServices"

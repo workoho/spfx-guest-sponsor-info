@@ -473,16 +473,15 @@ let appCredential: TokenCredential | undefined;
  */
 function getAppCredential(): TokenCredential {
   if (!appCredential) {
-    appCredential = isLocalDevelopmentHost()
-      ? new DefaultAzureCredential()
-      : createManagedIdentityCredential(process.env.AZURE_CLIENT_ID?.trim());
+    if (isLocalDevelopmentHost()) {
+      appCredential = new DefaultAzureCredential();
+    } else {
+      // ManagedIdentityCredential reads no environment variable itself.
+      const clientId = process.env.AZURE_CLIENT_ID?.trim();
+      appCredential = clientId ? new ManagedIdentityCredential({ clientId }) : new ManagedIdentityCredential();
+    }
   }
   return appCredential;
-}
-
-/** ManagedIdentityCredential reads no environment variable itself: the client ID is passed explicitly. */
-function createManagedIdentityCredential(clientId: string | undefined): ManagedIdentityCredential {
-  return clientId ? new ManagedIdentityCredential({ clientId }) : new ManagedIdentityCredential();
 }
 
 function getRateLimitConfig(): { enabled: boolean; maxRequests: number; windowMs: number } {

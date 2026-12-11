@@ -561,36 +561,42 @@ prepare_direct_azd_entra_inputs
 # system-assigned identity. AZURE_FUNCTION_SYSTEM_IDENTITY walks them over in
 # three provisions (docs/deployment.md, "Moving to the user-assigned managed
 # identity"): active -> standby -> removed. When the variable is unset, the
-# step follows the app as it runs now: the system-assigned identity alone or
-# without AZURE_CLIENT_ID is "active", both identities with AZURE_CLIENT_ID is
-# "standby", so a plain re-provision never switches a running installation in
-# either direction. "standby" and
+# step follows the app as it runs now, read from the identity its deployment
+# storage authenticates with, which the template switches together with
+# AZURE_CLIENT_ID: so a plain re-provision never switches a running
+# installation in either direction. The derived step is stored in the azd
+# environment; the wizard clears it again on every run without
+# -SystemAssignedIdentity. "standby" and
 # "removed" are refused while the app has no user-assigned identity yet: its
 # Graph app roles would be missing at the switch.
-# True when the app setting AZURE_CLIENT_ID exists, i.e. the app runs as its
-# user-assigned identity. Only the setting's name is read.
-has_azure_client_id_setting() {
-  local count
+# True when the app's deployment storage authenticates with its user-assigned
+# identity, i.e. the app runs as that identity.
+runs_as_user_assigned_identity() {
+  local auth_type
 
-  if ! count="$(az functionapp config appsettings list \
+  if ! auth_type="$(az resource show \
     --resource-group "$1" \
     --name "$2" \
-    --query "length([?name=='AZURE_CLIENT_ID'])" \
+    --resource-type 'Microsoft.Web/sites' \
+    --api-version '2025-03-01' \
+    --query 'properties.functionAppConfig.deployment.storage.authentication.type' \
     -o tsv 2>/dev/null)"; then
-    echo "ERROR: Could not read the app settings of Function App '$2'." >&2
+    echo "ERROR: Could not read the deployment configuration of Function App '$2'." >&2
     exit 1
   fi
-  [[ "${count}" -gt 0 ]]
+  [[ "${auth_type,,}" == 'userassignedidentity' ]]
 }
 
 resolve_system_identity_step() {
   local requested_step
+  local stored_step
   local resource_group_name
   local function_app_name
   local identity_type
 
   refresh_azd_env_values
   requested_step="$(get_azd_env_value 'AZURE_FUNCTION_SYSTEM_IDENTITY')"
+  stored_step="${requested_step}"
   resource_group_name="$(get_azd_env_value 'AZURE_RESOURCE_GROUP')"
   function_app_name="$(get_azd_env_value 'AZURE_FUNCTION_APP_NAME')"
 
@@ -615,7 +621,7 @@ resolve_system_identity_step() {
   if [[ -z "${requested_step}" ]]; then
     if [[ "${identity_type}" != *SystemAssigned* ]]; then
       requested_step='removed'
-    elif [[ "${identity_type}" == *UserAssigned* ]] && has_azure_client_id_setting "${resource_group_name}" "${function_app_name}"; then
+    elif [[ "${identity_type}" == *UserAssigned* ]] && runs_as_user_assigned_identity "${resource_group_name}" "${function_app_name}"; then
       requested_step='standby'
     else
       requested_step='active'
@@ -631,7 +637,9 @@ resolve_system_identity_step() {
     exit 1
   fi
 
-  set_azd_env_value 'AZURE_FUNCTION_SYSTEM_IDENTITY' "${requested_step}"
+  if [[ "${requested_step}" != "${stored_step}" ]]; then
+    set_azd_env_value 'AZURE_FUNCTION_SYSTEM_IDENTITY' "${requested_step}"
+  fi
   echo "  + System-assigned identity migration step: ${requested_step}"
 }
 
