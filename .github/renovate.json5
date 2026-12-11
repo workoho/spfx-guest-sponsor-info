@@ -295,8 +295,14 @@
       dependencyDashboardApproval: true,
     },
     {
-      // The one override pins @rushstack/heft to its devDependency, so it
-      // is tooling and moves in the same pull request.
+      // The overrides come from the SPFx upgrade report: @rushstack/heft
+      // pinned to its devDependency, and the floors under qs,
+      // serialize-javascript and uuid that the SPFx generator writes into
+      // new projects (@microsoft/generator-sharepoint 1.24.2,
+      // lib/common/dependencies.json, useHeft.standard.overrides; no reason
+      // given there). The uuid floor lifts every copy to the ESM-only major,
+      // which the toolchain loads through Node's require(esm). All are
+      // tooling and move in the same pull request.
       matchDepTypes: ['overrides'],
       labels: ['tooling'],
       groupName: 'tooling',

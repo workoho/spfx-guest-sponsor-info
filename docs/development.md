@@ -71,7 +71,7 @@ Install these manually when not using the devcontainer.
 
 | Tool | Purpose |
 |---|---|
-| **Node.js 22.x** | JavaScript runtime for the SPFx build, unit tests, and the Azure Function. Stay within the version range in `engines` in `package.json`. |
+| **Node.js** | JavaScript runtime for the SPFx build, unit tests, and the Azure Function. `.tool-versions` pins the version; the web part also builds on any version in the `engines` range of `package.json`. |
 | **npm** | Package manager — bundled with Node.js, no separate installation needed. |
 | **Git** | Version control. The pre-commit hooks (`husky`) enforce formatting and linting automatically before every commit. |
 
