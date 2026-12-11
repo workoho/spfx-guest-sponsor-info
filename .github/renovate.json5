@@ -219,7 +219,10 @@
     {
       // Coupled to the SPFx release and moved by hand in an SPFx upgrade,
       // never by a bot. The upgrade takes its versions from the upgrade
-      // report of CLI for Microsoft 365 (`m365 spfx project upgrade`).
+      // report of CLI for Microsoft 365 (`m365 spfx project upgrade`), which
+      // scripts/upgrade-spfx.sh writes. The report leaves out typescript and
+      // @rushstack/eslint-config; step 5 of that script names their versions,
+      // so a package added here that the report also misses belongs there.
       matchFileNames: ['package.json'],
       matchPackageNames: [
         // The SPFx suite is one tightly coupled release.
