@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 
 import * as React from 'react';
-import * as ReactDOM from 'react-dom';
+import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
 // Type-only imports are erased at compile time and generate no require() calls.
 import type { IGuestSponsorInfoProps } from '../IGuestSponsorInfoProps';
@@ -14,7 +14,7 @@ import type { IGuestSponsorInfoProps } from '../IGuestSponsorInfoProps';
 // applying babel-jest. That means jest.mock() is NOT automatically hoisted above
 // require() calls. To guarantee jest.mock() runs before any module that imports
 // SponsorService is loaded, we:
-//   1. Keep only side-effect-free imports above (React, ReactDOM, act, import type).
+//   1. Keep only side-effect-free imports above (React, react-dom/client, act, import type).
 //   2. Call jest.mock() here — in the compiled CJS it appears after the React requires
 //      but BEFORE the inline require() calls below.
 //   3. Load GuestSponsorInfo and SponsorService via inline require() so they pick up
@@ -106,10 +106,12 @@ const SPONSOR_UNAVAILABLE = {
 // ─── DOM helpers ───────────────────────────────────────────────────────────────
 
 let container: HTMLDivElement;
+let root: Root;
 
 beforeEach(() => {
   container = document.createElement('div');
   document.body.appendChild(container);
+  root = createRoot(container);
   jest.clearAllMocks();
   MockBroadcastChannel.reset();
   sessionStorage.clear();
@@ -118,7 +120,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  act(() => { ReactDOM.unmountComponentAtNode(container); });
+  act(() => { root.unmount(); });
   container.remove();
   window.history.replaceState({}, '', originalTestUrl);
 });
@@ -176,7 +178,7 @@ function renderWebPart(overrides: Partial<IGuestSponsorInfoProps> = {}): void {
     onWelcomeFinish: () => undefined,
     fluentProviderId: 'gsi-test',
   };
-  ReactDOM.render(<GuestSponsorInfo {...defaults} {...overrides} />, container);
+  root.render(<GuestSponsorInfo {...defaults} {...overrides} />);
 }
 
 /** Flushes all pending microtasks so async useEffect callbacks resolve. */

@@ -124,7 +124,7 @@ jest.mock('@fluentui/react-icons', () =>
 );
 
 import * as React from 'react';
-import * as ReactDOM from 'react-dom';
+import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
 import SponsorCard from '../SponsorCard';
 import type { ISponsor } from '../../services/ISponsor';
@@ -150,6 +150,7 @@ const BASE_SPONSOR: ISponsor = {
 // ─── DOM helpers ───────────────────────────────────────────────────────────────
 
 let container: HTMLDivElement;
+let root: Root;
 const originalFetch = globalThis.fetch;
 const originalMatchMedia = window.matchMedia;
 const originalInnerWidth = window.innerWidth;
@@ -159,18 +160,11 @@ const originalTestUrl = window.location.href;
 beforeEach(() => {
   container = document.createElement('div');
   document.body.appendChild(container);
+  root = createRoot(container);
 });
 
-function renderIntoContainer(tree: React.ReactElement): void {
-  ReactDOM.render(tree, container);
-}
-
-function unmountContainer(): void {
-  ReactDOM.unmountComponentAtNode(container);
-}
-
 afterEach(() => {
-  act(() => { unmountContainer(); });
+  act(() => { root.unmount(); });
   container.remove();
   window.history.replaceState({}, '', originalTestUrl);
   if (originalFetch) {
@@ -309,7 +303,7 @@ function render(
   onForceDeactivate = jest.fn()
 ): void {
   act(() => {
-    renderIntoContainer(
+    root.render(
       <SponsorCard
         sponsor={sponsor}
         hostTenantId={hostTenantId}
@@ -344,7 +338,7 @@ function render(
 }
 
 function fireEvent(element: Element, eventName: string): void {
-  // React 17 uses event delegation: onMouseEnter is triggered by native 'mouseover'
+  // React (since 17) uses event delegation: onMouseEnter is triggered by native 'mouseover'
   // events bubbling to the root container, and onMouseLeave by 'mouseout'.
   // Dispatching the raw 'mouseenter'/'mouseleave' events (which normally don't bubble)
   // would not reach React's root listener even with bubbles:true.
@@ -723,7 +717,7 @@ describe('SponsorCard', () => {
       };
 
       act(() => {
-        renderIntoContainer(
+        root.render(
           <>
             <SponsorCard sponsor={BASE_SPONSOR} {...sharedProps} />
             <SponsorCard

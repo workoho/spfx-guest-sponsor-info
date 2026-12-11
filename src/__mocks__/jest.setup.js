@@ -18,6 +18,11 @@ console.error = (...args) => {
   _origConsoleError(...args);
 };
 
+// The component tests render through createRoot, which defers work unless
+// React knows it runs under act(); without this flag every update logs
+// "not configured to support act(...)".
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
 // Fluent UI v9's MessageBar uses ResizeObserver internally via useMessageBarReflow.
 // jsdom does not implement ResizeObserver, so we provide a no-op stub.
 if (typeof globalThis.ResizeObserver === 'undefined') {

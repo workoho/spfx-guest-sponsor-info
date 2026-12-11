@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 
 import * as React from 'react';
-import * as ReactDom from 'react-dom';
+import { createRoot, type Root } from 'react-dom/client';
 import { Version } from '@microsoft/sp-core-library';
 import {
   type IPropertyPaneConfiguration,
@@ -205,6 +205,8 @@ export default class GuestSponsorInfoWebPart extends BaseClientSideWebPart<IGues
   private static readonly _GITHUB_CACHE_TTL = 3_600_000;
   private _themeProvider: ThemeProvider | undefined;
   private _theme: IReadonlyTheme | undefined;
+  /** One React root per container: the web part itself and each property-pane field. */
+  private readonly _reactRoots = new WeakMap<Element, Root>();
   /** Resolved Fluent v9 theme — derived from `_theme` via `createV9Theme`, falling back to `webLightTheme`. */
   private _v9Theme: Theme = webLightTheme;
 
@@ -722,14 +724,28 @@ export default class GuestSponsorInfoWebPart extends BaseClientSideWebPart<IGues
     return strings.LocationDisplayHintSeparateRows;
   }
 
-  /** Thin wrapper so the file has exactly one `ReactDom.render` call site (ESLint pair-react-dom-render-unmount). */
-  private _renderReactTree(tree: React.ReactElement, container: Element): void {
-    ReactDom.render(tree, container);
+  /**
+   * Renders into the container's React root, creating it on first use.
+   * React 18 binds a root to its container once; calling createRoot again on
+   * the same element would start a second, competing tree. `owner` is the
+   * element the root is filed under when the container is a child the caller
+   * rebuilds, so _unmountReactTree(owner) still finds it.
+   */
+  private _renderReactTree(tree: React.ReactElement, container: Element, owner: Element = container): void {
+    let root = this._reactRoots.get(owner);
+    if (!root) {
+      root = createRoot(container);
+      this._reactRoots.set(owner, root);
+    }
+    root.render(tree);
   }
 
-  /** Thin wrapper so the file has exactly one `ReactDom.unmountComponentAtNode` call site (ESLint pair-react-dom-render-unmount). */
-  private _unmountReactTree(container: Element): void {
-    ReactDom.unmountComponentAtNode(container);
+  /** Unmounts and forgets the owner's root; an element without one is left alone. */
+  private _unmountReactTree(owner: Element): void {
+    const root = this._reactRoots.get(owner);
+    if (!root) return;
+    this._reactRoots.delete(owner);
+    root.unmount();
   }
 
   /**
@@ -832,7 +848,7 @@ export default class GuestSponsorInfoWebPart extends BaseClientSideWebPart<IGues
   private _renderDiagSiteEveryoneField(element: HTMLElement | undefined): void {
     if (!element) return;
     const diag = this._diagnosticsResult;
-    if (!diag) { element.innerHTML = ''; return; }
+    if (!diag) { this._unmountReactTree(element); element.innerHTML = ''; return; }
     let text: string;
     let intent: 'info' | 'success' | 'warning' | 'error' = 'info';
     switch (diag.siteEveryoneAccess) {
@@ -964,6 +980,8 @@ export default class GuestSponsorInfoWebPart extends BaseClientSideWebPart<IGues
     tooltipText: string
   ): void {
     if (!element) return;
+    // The row is rebuilt on every render, so the previous icon root goes first.
+    this._unmountReactTree(element);
     element.innerHTML = '';
 
     const bodyText = this._v9Theme.colorNeutralForeground1;
@@ -1012,7 +1030,8 @@ export default class GuestSponsorInfoWebPart extends BaseClientSideWebPart<IGues
         )
       )
     ),
-    iconHost
+    iconHost,
+    element
     );
   }
 

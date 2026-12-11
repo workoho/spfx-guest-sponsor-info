@@ -10,7 +10,7 @@ For a visual system overview, see [architecture-diagram.md](architecture-diagram
 
 | Requirement | Version |
 |---|---|
-| Node.js | `>=22.14.0 <23.0.0` (see `engines` in `package.json`) |
+| Node.js | The `engines` range in `package.json` |
 | npm | Bundled with Node.js |
 | Lint tools | Pinned in `mise.toml` |
 
@@ -71,7 +71,7 @@ Install these manually when not using the devcontainer.
 
 | Tool | Purpose |
 |---|---|
-| **Node.js 22.x** | JavaScript runtime for the SPFx build, unit tests, and the Azure Function. Stay within the version range in `engines` in `package.json`. |
+| **Node.js** | JavaScript runtime for the SPFx build, unit tests, and the Azure Function. `.tool-versions` pins the version; the web part also builds on any version in the `engines` range of `package.json`. |
 | **npm** | Package manager — bundled with Node.js, no separate installation needed. |
 | **Git** | Version control. The pre-commit hooks (`husky`) enforce formatting and linting automatically before every commit. |
 

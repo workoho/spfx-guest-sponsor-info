@@ -13,14 +13,15 @@
 # Example:
 #   scripts/upgrade-spfx.sh
 #   scripts/upgrade-spfx.sh --upgrade-latest
-#   scripts/upgrade-spfx.sh 1.23.0
+#   scripts/upgrade-spfx.sh 1.25.0
 #
 # SPFx is NOT upgraded with 'npm update'. The @microsoft/sp-* packages form a
 # tightly coupled suite that must all move to exactly the same version at once,
-# and the Yeoman generator must also be updated to regenerate scaffolded config.
+# together with React, the build rig and the config files the generator owns.
 #
-# This script guides you through the process and checks preconditions, but some
-# steps (reviewing generated config diffs) require human judgment.
+# This script checks the preconditions and writes Microsoft's upgrade report
+# (CLI for Microsoft 365, `m365 spfx project upgrade`). Applying the report
+# stays a person's step: it has to be read against this solution's own code.
 
 set -euo pipefail
 
@@ -53,7 +54,6 @@ NEW_VERSION="${1:-}"
 
 CURRENT_CONFIG_SPFX="$(node -p "require('./package.json').config?.spfxVersion || ''")"
 CURRENT_DEP_SPFX="$(node -p "require('./package.json').dependencies['@microsoft/sp-core-library'] || ''")"
-YO_VERSION="$(node -p "require('./package.json').config?.yoVersion || '7.0.0'")"
 
 if [[ -z "${CURRENT_CONFIG_SPFX}" ]]; then
   fail "package.json config.spfxVersion is not set."
@@ -151,59 +151,52 @@ echo "    - .github/workflows/release.yml    (node-version)"
 echo "    - .tool-versions"
 echo ""
 
-# ── Step 4: Install updated packages ─────────────────────────────────────
-step "4/6" "Installing SPFx ${NEW_VERSION} packages..."
-echo "  Updating package.json config.spfxVersion..."
-npm pkg set "config.spfxVersion=${NEW_VERSION}" >/dev/null
-
-SPFX_DEPS=(
-  "@microsoft/sp-component-base@${NEW_VERSION}"
-  "@microsoft/sp-core-library@${NEW_VERSION}"
-  "@microsoft/sp-http@${NEW_VERSION}"
-  "@microsoft/sp-lodash-subset@${NEW_VERSION}"
-  "@microsoft/sp-office-ui-fabric-core@${NEW_VERSION}"
-  "@microsoft/sp-property-pane@${NEW_VERSION}"
-  "@microsoft/sp-webpart-base@${NEW_VERSION}"
-)
-SPFX_DEV_DEPS=(
-  "@microsoft/eslint-config-spfx@${NEW_VERSION}"
-  "@microsoft/eslint-plugin-spfx@${NEW_VERSION}"
-  "@microsoft/sp-module-interfaces@${NEW_VERSION}"
-  "@microsoft/spfx-heft-plugins@${NEW_VERSION}"
-  "@microsoft/spfx-web-build-rig@${NEW_VERSION}"
-)
-
-npm install "${SPFX_DEPS[@]}"
-npm install --save-dev "${SPFX_DEV_DEPS[@]}"
-
-if [[ -f ".yo-rc.json" ]]; then
-  echo "  Updating .yo-rc.json generator version..."
-  tmp_file="$(mktemp)"
-  jq --arg version "${NEW_VERSION}" '."@microsoft/generator-sharepoint".version = $version' \
-    .yo-rc.json >"${tmp_file}"
-  mv "${tmp_file}" .yo-rc.json
+# ── Step 4: Microsoft's upgrade report ───────────────────────────────────
+# Microsoft's upgrade guidance for each SPFx release points at this report
+# (release notes, "Upgrading projects"). It lists every package, override and
+# config file the target version changes, React and its types included, and
+# changes nothing itself. A package list kept here would miss what a release
+# adds: 1.24 moved React to 18.3.1 and added three overrides.
+step "4/6" "Generating the upgrade report for ${NEW_VERSION}..."
+REPORT="temp/spfx-upgrade-${NEW_VERSION}.md"
+mkdir -p temp
+if ! npx --yes -p @pnp/cli-microsoft365@latest \
+  m365 spfx project upgrade --toVersion "${NEW_VERSION}" --shell bash --output md >"${REPORT}"; then
+  fail "CLI for Microsoft 365 could not create the report (see ${REPORT})."
+  hint "A brand-new SPFx release can take a few days to reach the CLI."
+  exit 1
 fi
-
-# Install matching Rushstack packages (versions are coordinated with SPFx).
+ok "Report written to ${C_BLD}${REPORT}${C_RST}."
 echo ""
-echo "  Rushstack packages are managed by @microsoft/spfx-web-build-rig."
-echo "  Run 'npm install' to let npm resolve compatible versions from the lockfile."
-npm install
-ok "Packages installed."
+if grep -q '^## Summary' "${REPORT}"; then
+  sed -n '/^## Summary/,$p' "${REPORT}"
+else
+  # No findings: the CLI writes a single line instead of a report.
+  cat "${REPORT}"
+fi
 echo ""
 
-# ── Step 5: Run yo to regenerate scaffolded config ───────────────────────
-step "5/6" "Regenerating config via Yeoman..."
-echo "  The Yeoman generator updates config files (tsconfig, heft configs, etc.)."
-echo "  You will be asked whether to overwrite each file — review diffs carefully."
-hint \
-  "Install the updated generator first:" \
-  "${C_BLD}npm install --global yo@${YO_VERSION} @microsoft/generator-sharepoint@${NEW_VERSION}${C_RST}" \
-  "Then run:" \
-  "${C_BLD}yo @microsoft/sharepoint --skip-install${C_RST}" \
-  "" \
-  "Note: .devcontainer/Dockerfile and Copilot setup derive generator version" \
-  "from package.json config.spfxVersion."
+npm pkg set "config.spfxVersion=${NEW_VERSION}" >/dev/null
+ok "package.json config.spfxVersion set to ${NEW_VERSION}."
+echo ""
+
+# ── Step 5: What the report leaves out ───────────────────────────────────
+step "5/6" "Pins the report does not cover..."
+# The report moves only packages the generator scaffolds. These two follow
+# the SPFx packages instead, so read the versions the target release uses.
+RIG_TS="$(npm view "@microsoft/spfx-web-build-rig@${NEW_VERSION}" dependencies.typescript 2>/dev/null || true)"
+RUSHSTACK_ESLINT="$(npm view "@microsoft/eslint-config-spfx@${NEW_VERSION}" dependencies.@rushstack/eslint-config 2>/dev/null || true)"
+echo "  typescript               ${RIG_TS:-?} (what @microsoft/spfx-web-build-rig ${NEW_VERSION} compiles with)"
+echo "  @rushstack/eslint-config ${RUSHSTACK_ESLINT:-?} (what @microsoft/eslint-config-spfx ${NEW_VERSION} depends on)"
+echo ""
+next_steps \
+  "Apply the report, keeping this solution's own code and settings:" \
+  "  - run the commands under ${C_BLD}Execute script${C_RST}" \
+  "  - make the edits under ${C_BLD}Modify files${C_RST} (.yo-rc.json, tsconfig.json, ...)" \
+  "  - set typescript and @rushstack/eslint-config to the versions above" \
+  "  - move the SPFx holds and comments in ${C_BLD}.github/renovate.json5${C_RST}" \
+  "Read the release notes for code changes the report cannot see:" \
+  "  https://learn.microsoft.com/sharepoint/dev/spfx/release-${NEW_VERSION}"
 
 # ── Step 6: Verify the build ─────────────────────────────────────────────
 step "6/6" "Verify the upgrade..."
@@ -213,8 +206,9 @@ next_steps \
   "${C_BLD}npm run lint${C_RST}" \
   "${C_BLD}npm run build${C_RST}  # produces the .sppkg" \
   "" \
-  "If everything passes, commit with:" \
-  "${C_BLD}git add package.json package-lock.json config/${C_RST}" \
-  "${C_BLD}git commit -m \"chore: upgrade SPFx to ${NEW_VERSION}\"${C_RST}"
+  "If everything passes, stage the files the report changed, by name:" \
+  "${C_BLD}git status --short${C_RST}" \
+  "${C_BLD}git add package.json package-lock.json <files under Modify files>${C_RST}" \
+  "${C_BLD}git commit -m \"build: upgrade SPFx to ${NEW_VERSION}\"${C_RST}"
 
 ok "Upgrade preparation complete. Manual steps remain (see hints/next steps above)."

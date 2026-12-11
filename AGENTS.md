@@ -336,8 +336,8 @@ a comment directly above it explaining the specific reason.
 ## Stack Constraints (Do Not Violate)
 
 - **SPFx version** — Do not upgrade; use `scripts/upgrade-spfx.sh` when explicitly requested
-- **Node version** — Must stay within `engines` range in `package.json` (currently `>=22.14.0 <23.0.0`)
-- **React version** — Pinned at 17.0.1; do not change
+- **Node version** — Must stay within the `engines` range in `package.json`
+- **React version** — Pinned at 18.3.1, the version SPFx 1.24 ships; do not change
 - **@microsoft/** packages — Managed as coordinated set; do not individually update
 
 ## Fluent UI v9

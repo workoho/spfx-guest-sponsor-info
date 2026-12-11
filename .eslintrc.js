@@ -21,9 +21,6 @@ module.exports = {
         // Require chunk names for dynamic imports in SPFx projects.
         // Docs: https://github.com/microsoft/rushstack/tree/main/eslint/eslint-plugin
         '@rushstack/import-requires-chunk-name': 1,
-        // Ensure that React components rendered with ReactDOM.render() are unmounted with ReactDOM.unmountComponentAtNode().
-        // Docs: https://github.com/microsoft/rushstack/tree/main/eslint/eslint-plugin
-        '@rushstack/pair-react-dom-render-unmount': 1,
         // Require regular expressions to be constructed from string constants rather than dynamically building strings at runtime.
         // Docs: https://github.com/microsoft/rushstack/tree/main/eslint/eslint-plugin-security
         '@rushstack/security/no-unsafe-regexp': 1,
