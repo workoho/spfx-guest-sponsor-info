@@ -227,8 +227,7 @@ Please respect these constraints — violations will be caught in review:
 
 - **SPFx version** — do not upgrade unless explicitly requested. Use
   `./scripts/upgrade-spfx.sh` when needed.
-- **Node.js** — stay within the `engines` range in `package.json`
-  (`>=22.14.0 <23.0.0 || >=24.0.0 <25.0.0 || >=26.0.0 <27.0.0`).
+- **Node.js** — stay within the `engines` range in `package.json`.
 - **React** — pinned at 18.3.1, the version SPFx 1.24 ships; do not change it.
 - **`@microsoft/sp-*`, `@rushstack/*`, `react`, `@types/react`** — managed as
   a coordinated set. Do **not** update them individually.

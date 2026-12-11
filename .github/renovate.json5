@@ -217,9 +217,9 @@
     // and the ones the files Dependabot never read need — .tool-versions, engines,
     // a workflow's node-version and ruby-version, mise.toml.
     {
-      // Coupled to SPFx 1.24 and moved by hand in the next SPFx upgrade,
-      // never by a bot. That upgrade takes its versions from Microsoft's
-      // upgrade report (`m365 spfx project upgrade`).
+      // Coupled to the SPFx release and moved by hand in an SPFx upgrade,
+      // never by a bot. The upgrade takes its versions from the upgrade
+      // report of CLI for Microsoft 365 (`m365 spfx project upgrade`).
       matchFileNames: ['package.json'],
       matchPackageNames: [
         // The SPFx suite is one tightly coupled release.
@@ -235,8 +235,8 @@
         // compatible minor makes the editor and ESLint disagree with the
         // Heft/SPFx compiler.
         'typescript',
-        // SPFx 1.24 ships React 18.3.1 internally; another version breaks
-        // the build in ways that are hard to trace.
+        // SharePoint serves the React the SPFx release names; another
+        // version breaks the build in ways that are hard to trace.
         'react',
         'react-dom',
         '@types/react',
@@ -247,7 +247,7 @@
     {
       // Majors only, for the same SPFx coupling: css-loader sits at the
       // version the SPFx webpack configuration accepts, and
-      // @microsoft/eslint-config-spfx 1.24 accepts eslint up to 9 while the
+      // @microsoft/eslint-config-spfx accepts eslint up to 9 while the
       // web part still uses .eslintrc.js.
       matchFileNames: ['package.json'],
       matchPackageNames: ['css-loader', 'eslint'],
@@ -255,9 +255,9 @@
       enabled: false,
     },
     {
-      // A Node major goes in by hand. SPFx 1.24 supports Node 22, 24 and 26
-      // (engines.node in package.json), and the Function's Node is one
-      // change across engines.node and @types/node in
+      // A Node major goes in by hand. The SPFx release sets the Node majors
+      // the web part builds with (engines.node in package.json), and the
+      // Function's Node is one change across engines.node and @types/node in
       // azure-function/package.json and the Flex Consumption runtime version
       // in infra/modules/functionapp.bicep (functionAppConfig.runtime.version).
       // By depName, because a workflow's node-version comes from
