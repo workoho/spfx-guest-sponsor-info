@@ -17,11 +17,13 @@
     The App Registration is created and configured by Bicep during deployment.
     Only the Managed Identity role assignments are handled here.
 
-    The Managed Identity object ID is shown in the Azure Portal (Function App → Identity)
-    and is also emitted as an output of the Bicep deployment.
+    The Function App runs as a user-assigned Managed Identity named
+    <function-app-name>-id. Its object ID is shown in the Azure Portal
+    (Managed Identities → <function-app-name>-id → Overview → Object (principal) ID)
+    and is also emitted as the managedIdentityObjectId output of the Bicep deployment.
 
 .PARAMETER ManagedIdentityObjectId
-    The object ID (not the client ID) of the Function App's system-assigned Managed Identity.
+    The object ID (not the client ID) of the Function App's user-assigned Managed Identity.
 
 .PARAMETER TenantId
     The Entra tenant ID (GUID).
@@ -631,11 +633,12 @@ if (-not $ManagedIdentityObjectId) {
   else {
     Write-Host '  Required: Function App Managed Identity — Object ID' -ForegroundColor Cyan
     Write-Host $_sep -ForegroundColor DarkGray
-    Write-Host '  The Object ID of the system-assigned Managed Identity of the'
-    Write-Host '  Azure Function App (a GUID). This is NOT the App Client ID.'
+    Write-Host '  The Object ID of the user-assigned Managed Identity the Azure'
+    Write-Host '  Function App runs as, <function-app-name>-id (a GUID).'
+    Write-Host '  This is NOT the App Client ID.'
     Write-Host '  Where to find it:'
-    Write-Link -Url "https://portal.azure.com/#@$TenantId/blade/HubsExtension/BrowseResource/resourceType/Microsoft.Web%2Fsites" `
-      -Text "Azure Portal $_arr Function Apps $_arr [your app] $_arr Settings $_arr Identity"
+    Write-Link -Url "https://portal.azure.com/#@$TenantId/blade/HubsExtension/BrowseResource/resourceType/Microsoft.ManagedIdentity%2FuserAssignedIdentities" `
+      -Text "Azure Portal $_arr Managed Identities $_arr [your app]-id $_arr Object (principal) ID"
     Write-Host "    or: deployment outputs $_arr managedIdentityObjectId"
     Write-Host ''
     do {
@@ -855,9 +858,11 @@ if (-not $_whatIf) {
 
 
 #region Summary
-# Try to resolve the Function App URL from the Managed Identity's resource ID.
-# A system-assigned MI stores the Azure resource ID in its SP's alternativeNames:
-#   /subscriptions/{sub}/resourceGroups/{rg}/providers/Microsoft.Web/sites/{name}
+# Try to resolve the Function App URL from the Managed Identity's resource ID,
+# which its SP stores in alternativeNames:
+#   user-assigned: /subscriptions/{sub}/resourceGroups/{rg}/providers/Microsoft.ManagedIdentity/userAssignedIdentities/{app}-id
+#   system-assigned (older installations): /subscriptions/{sub}/resourceGroups/{rg}/providers/Microsoft.Web/sites/{app}
+# The user-assigned identity is named after the app by the Bicep template.
 # This lets us show a portal deep link without the Azure CLI or Az PowerShell module.
 $_functionAppUrl = $null
 $_functionAppPortalUrl = $null
@@ -867,16 +872,17 @@ if (-not $_whatIf) {
       -Uri "https://graph.microsoft.com/v1.0/servicePrincipals/$ManagedIdentityObjectId`?`$select=alternativeNames" `
       -OutputType PSObject -ErrorAction Stop
     if ($_miSpResp -and $_miSpResp.alternativeNames) {
-      # System-assigned MI: one entry in alternativeNames begins with /subscriptions/
+      # One entry in alternativeNames begins with /subscriptions/
       $_resourceId = $_miSpResp.alternativeNames |
       Where-Object { $_ -match '^/subscriptions/' } |
       Select-Object -First 1
       if ($_resourceId -match
-        '^/subscriptions/([^/]+)/resourceGroups/([^/]+)/providers/Microsoft\.Web/sites/([^/]+)') {
-        $_appName = $Matches[3]
+        '^(/subscriptions/[^/]+/resourceGroups/[^/]+)/providers/(?:Microsoft\.ManagedIdentity/userAssignedIdentities/(?<app>.+)-id|Microsoft\.Web/sites/(?<app>[^/]+))$') {
+        $_appName = $Matches['app']
+        $_appResourceId = "$($Matches[1])/providers/Microsoft.Web/sites/$_appName"
         $_functionAppUrl = "https://$_appName.azurewebsites.net"
         # Portal deep link to the Function App Overview (Restart button is in the toolbar)
-        $_functionAppPortalUrl = "https://portal.azure.com/#@$TenantId/resource$_resourceId/appServices"
+        $_functionAppPortalUrl = "https://portal.azure.com/#@$TenantId/resource$_appResourceId/appServices"
       }
     }
   }

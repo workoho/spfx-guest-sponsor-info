@@ -95,6 +95,13 @@
     resolves that reference first and stops before deploying when it finds no
     source, whether or not Graph assignments are deferred.
 
+.PARAMETER SystemAssignedIdentity
+    Migration step for an installation that still runs as the Function App's
+    system-assigned identity: active, standby or removed. Leave it out to keep
+    the step the app is in now; a new installation gets only the
+    user-assigned identity. See docs/deployment.md, "Moving to the
+    user-assigned managed identity".
+
 .PARAMETER PreflightOnly
     Install/check required tools, sign in, collect deployment settings, and
     validate the visible Azure/Entra prerequisites without running azd provision.
@@ -140,6 +147,8 @@ param(
   [ValidateSet(512, 2048)]
   [int]$InstanceMemoryMB = 512,
   [bool]$SkipGraphRoleAssignments = $false,
+  [ValidateSet('active', 'standby', 'removed')]
+  [string]$SystemAssignedIdentity,
   [Parameter(DontShow)]
   [string]$InstallerVersion = '',
   [switch]$PreflightOnly
@@ -1025,7 +1034,7 @@ function Get-DeployedFunctionAppInfo {
   )
 
   try {
-    $_query = '{name:name,defaultHostName:defaultHostName,principalId:identity.principalId}'
+    $_query = '{name:name,defaultHostName:defaultHostName}'
     $_appJson = if ($FunctionAppName) {
       Invoke-AzureCliQuiet -Arguments @(
         'functionapp', 'show',
@@ -2662,7 +2671,8 @@ function Invoke-AzdProvision {
     [Parameter(Mandatory)][int]$AlwaysReadyInstances,
     [Parameter(Mandatory)][int]$FlexInstances,
     [Parameter(Mandatory)][int]$InstanceMemoryMB,
-    [Parameter(Mandatory)][bool]$SkipRoles
+    [Parameter(Mandatory)][bool]$SkipRoles,
+    [Parameter(Mandatory)][AllowEmptyString()][string]$SystemIdentityStep
   )
 
   $repoRoot = Get-RepoRoot
@@ -2739,6 +2749,8 @@ function Invoke-AzdProvision {
     # Store the graph role assignment preference so the post-provision hook
     # can give the correct next-steps guidance.
     Invoke-Azd -Arguments @('env', 'set', 'AZURE_SKIP_GRAPH_ROLE_ASSIGNMENTS', $SkipRoles.ToString().ToLower())
+    # Unset, the pre-provision hook derives the step from the app as it runs now.
+    Sync-AzdOptionalEnvValue -Name 'AZURE_FUNCTION_SYSTEM_IDENTITY' -Value $SystemIdentityStep
   }
   finally {
     Pop-Location
@@ -3499,7 +3511,8 @@ try {
     -AlwaysReadyInstances $AlwaysReadyInstances `
     -FlexInstances $MaximumFlexInstances `
     -InstanceMemoryMB $InstanceMemoryMB `
-    -SkipRoles:$SkipGraphRoleAssignments
+    -SkipRoles:$SkipGraphRoleAssignments `
+    -SystemIdentityStep "$SystemAssignedIdentity"
 
   # ── Read outputs from azd env ─────────────────────────────────────────────
   # Read the Bicep outputs so the operator gets the exact values to paste into
@@ -3540,9 +3553,23 @@ try {
         if (-not $_azdFunctionBaseUrl -and $_functionAppMetadata.defaultHostName) {
           $_azdFunctionBaseUrl = "https://$($_functionAppMetadata.defaultHostName)"
         }
-        if (-not $_azdMiOid -and $_functionAppMetadata.principalId) {
-          $_azdMiOid = [string]$_functionAppMetadata.principalId
-        }
+      }
+    }
+
+    # The app runs as the user-assigned identity named after it
+    # (modules/functionapp.bicep); that identity holds the Graph app roles.
+    if (-not $_azdMiOid -and $_azdFunctionAppName -and $_outputResourceGroup) {
+      try {
+        $_azdMiOid = (Invoke-AzureCliQuiet -Arguments @(
+            'identity', 'show',
+            '--resource-group', $_outputResourceGroup,
+            '--name', "$_azdFunctionAppName-id",
+            '--query', 'principalId',
+            '-o', 'tsv'
+          ) | Out-String).Trim()
+      }
+      catch {
+        Write-Verbose "Could not resolve the managed identity object ID from Azure CLI after provision: $_"
       }
     }
 

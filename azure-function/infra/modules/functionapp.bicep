@@ -5,9 +5,10 @@
 //   - Storage Account (identity-based access, no keys)
 //   - Blob container + native OneDeploy publishing for Flex Consumption
 //   - App Service Plan (FC1 / Flex Consumption, Linux)
+//   - User-assigned managed identity the Function App runs as
 //   - Function App (including EasyAuth and all storage role assignments)
 //
-// Outputs the Managed Identity principalId and the Function App URL so the
+// Outputs the managed identity's principalId and the Function App URL so the
 // calling template can wire up Graph permissions and expose web part config.
 
 @description('Azure region for all resources.')
@@ -55,9 +56,20 @@ param azureMapsAccountName string
 @description('Resource tags to apply to all resources in this module.')
 param tags object
 
+@description('State of the system-assigned identity that installations before the user-assigned identity ran as. "active": attached and in use while the user-assigned identity receives its roles. "standby": attached with its roles, but the app runs as the user-assigned identity. "removed": not attached; its role assignments leave the template.')
+@allowed(['active', 'standby', 'removed'])
+param systemAssignedIdentity string
+
 // ── Derived values ────────────────────────────────────────────────────────────
 
 var appServicePlanName = '${functionAppName}-plan'
+// The scripts derive this name from the app name (post-provision hooks,
+// deploy-azure.ps1, setup-graph-permissions.ps1): keep the suffix in step.
+var managedIdentityName = '${functionAppName}-id'
+// The system-assigned identity stays attached until the migration step
+// "removed"; the app runs as it only in step "active".
+var keepSystemAssignedIdentity = systemAssignedIdentity != 'removed'
+var runsAsUserAssignedIdentity = systemAssignedIdentity != 'active'
 var monitoringEnabled = !empty(appInsightsName)
 // Microsoft-managed "SharePoint Online Web Client Extensibility" app. SPFx
 // AadHttpClient acquires its tokens through this app in every tenant, so it is
@@ -107,6 +119,17 @@ resource deploymentContainer 'Microsoft.Storage/storageAccounts/blobServices/con
   properties: { publicAccess: 'None' }
 }
 
+// ── User-assigned managed identity ───────────────────────────────────────────
+// The identity the Function App runs as for storage, Application Insights,
+// Azure Maps and Microsoft Graph. It is a resource of its own, so its Graph
+// app roles can be granted before the app switches to it, and they survive
+// a re-created app.
+resource managedIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2024-11-30' = {
+  name: managedIdentityName
+  location: location
+  tags: tags
+}
+
 // ── App Service Plan ──────────────────────────────────────────────────────────
 // FC1 / Flex Consumption (Linux) — requires Microsoft.Web API version 2023-12-01 or later.
 // Not available in all Azure regions: https://aka.ms/flex-region
@@ -124,10 +147,24 @@ resource appServicePlan 'Microsoft.Web/serverfarms@2025-03-01' = {
 // Telemetry is sent with the app's managed identity (Entra authentication).
 // The Application Insights component has local (key-based) ingestion disabled,
 // so the identity needs Monitoring Metrics Publisher on it (see below).
+// A user-assigned identity is named by its client ID in the authentication string.
+var appInsightsAuthenticationString = runsAsUserAssignedIdentity
+  ? 'Authorization=AAD;ClientId=${managedIdentity.properties.clientId}'
+  : 'Authorization=AAD'
 var monitoringAppSettings = monitoringEnabled
   ? [
       { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: appInsights!.properties.ConnectionString }
-      { name: 'APPLICATIONINSIGHTS_AUTHENTICATION_STRING', value: 'Authorization=AAD' }
+      { name: 'APPLICATIONINSIGHTS_AUTHENTICATION_STRING', value: appInsightsAuthenticationString }
+    ]
+  : []
+
+// Without a client ID, the Functions host (AzureWebJobsStorage) and
+// ManagedIdentityCredential in the function code use the system-assigned
+// identity; with it, the user-assigned one.
+var userAssignedIdentityAppSettings = runsAsUserAssignedIdentity
+  ? [
+      { name: 'AzureWebJobsStorage__clientId', value: managedIdentity.properties.clientId }
+      { name: 'AZURE_CLIENT_ID', value: managedIdentity.properties.clientId }
     ]
   : []
 
@@ -156,7 +193,12 @@ var mapsAppSettings = mapsEnabled
     ]
   : []
 
-var effectiveSharedAppSettings = concat(sharedAppSettings, monitoringAppSettings, mapsAppSettings)
+var effectiveSharedAppSettings = concat(
+  sharedAppSettings,
+  userAssignedIdentityAppSettings,
+  monitoringAppSettings,
+  mapsAppSettings
+)
 
 // EasyAuth configuration.
 var easyAuthProperties = {
@@ -194,7 +236,10 @@ resource functionApp 'Microsoft.Web/sites@2025-03-01' = {
   location: location
   tags: tags
   kind: 'functionapp,linux'
-  identity: { type: 'SystemAssigned' }
+  identity: {
+    type: keepSystemAssignedIdentity ? 'SystemAssigned, UserAssigned' : 'UserAssigned'
+    userAssignedIdentities: { '${managedIdentity.id}': {} }
+  }
   dependsOn: [deploymentContainer]
   properties: {
     serverFarmId: appServicePlan.id
@@ -210,7 +255,9 @@ resource functionApp 'Microsoft.Web/sites@2025-03-01' = {
         storage: {
           type: 'blobContainer'
           value: '${storageAccount.properties.primaryEndpoints.blob}${deploymentContainerName}'
-          authentication: { type: 'SystemAssignedIdentity' }
+          authentication: runsAsUserAssignedIdentity
+            ? { type: 'UserAssignedIdentity', userAssignedIdentityResourceId: managedIdentity.id }
+            : { type: 'SystemAssignedIdentity' }
         }
       }
     }
@@ -254,13 +301,17 @@ resource scmBasicAuthPolicy 'Microsoft.Web/sites/basicPublishingCredentialsPolic
   properties: { allow: false }
 }
 
-// ── Storage role assignments (identity-based, no key) ────────────────────────
+// ── Azure role assignments ──────────────────────────────────────────────────
 // The current app uses only HTTP and timer triggers. With identity-based
 // AzureWebJobsStorage, the Functions host needs blob access for timer locks,
 // host artifacts, and the Flex deployment container. We also keep table access
 // so host diagnostic events can still be persisted. Queue access is
 // intentionally omitted because no queue- or blob-triggered workloads are
 // deployed in this app.
+//
+// Each role goes to the user-assigned identity. The system-assigned identity
+// keeps the same roles under its original assignment names until the
+// migration step "removed"; the deployment stack then deletes them.
 //
 // roleDefinition IDs:
 //   b7e6dc6d-f1e8-4753-8033-0f276bb0955b  Storage Blob Data Owner
@@ -269,58 +320,73 @@ resource scmBasicAuthPolicy 'Microsoft.Web/sites/basicPublishingCredentialsPolic
 //   6be48352-4f82-47c9-ad5e-0acacefdb005  Azure Maps Search and Render Data Reader
 
 var functionAppResourceId = resourceId('Microsoft.Web/sites', functionAppName)
+var storageRoleIds = [
+  'b7e6dc6d-f1e8-4753-8033-0f276bb0955b'
+  '0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3'
+]
 var monitoringMetricsPublisherRoleId = '3913510d-42f4-4e42-8a64-420c390055eb'
-
-resource storageBlobRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  scope: storageAccount
-  name: guid(storageAccount.id, functionAppResourceId, 'b7e6dc6d-f1e8-4753-8033-0f276bb0955b')
-  properties: {
-    roleDefinitionId: subscriptionResourceId(
-      'Microsoft.Authorization/roleDefinitions',
-      'b7e6dc6d-f1e8-4753-8033-0f276bb0955b'
-    )
-    principalId: functionApp.identity.principalId
-    principalType: 'ServicePrincipal'
-  }
-}
-
-resource storageTableRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  scope: storageAccount
-  name: guid(storageAccount.id, functionAppResourceId, '0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3')
-  properties: {
-    roleDefinitionId: subscriptionResourceId(
-      'Microsoft.Authorization/roleDefinitions',
-      '0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3'
-    )
-    principalId: functionApp.identity.principalId
-    principalType: 'ServicePrincipal'
-  }
-}
-
-// ── Azure Maps role assignment ───────────────────────────────────────────────
 // Geocoding and the static map image for getAddressMap. Search and Render Data
 // Reader covers exactly the two data actions the Function uses
 // (services/search/read, services/render/read); Azure Maps Data Reader would
 // add every other read API of the account.
 var azureMapsSearchRenderReaderRoleId = '6be48352-4f82-47c9-ad5e-0acacefdb005'
 
+// Evaluated only where keepSystemAssignedIdentity is true: with identity type
+// UserAssigned, the app has no system-assigned principalId.
+var systemAssignedPrincipalId = keepSystemAssignedIdentity ? functionApp.identity.principalId : ''
+
+resource storageRoles 'Microsoft.Authorization/roleAssignments@2022-04-01' = [
+  for roleId in storageRoleIds: {
+    scope: storageAccount
+    name: guid(storageAccount.id, managedIdentity.id, roleId)
+    properties: {
+      roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roleId)
+      principalId: managedIdentity.properties.principalId
+      principalType: 'ServicePrincipal'
+    }
+  }
+]
+
+resource systemAssignedStorageRoles 'Microsoft.Authorization/roleAssignments@2022-04-01' = [
+  for roleId in storageRoleIds: if (keepSystemAssignedIdentity) {
+    scope: storageAccount
+    name: guid(storageAccount.id, functionAppResourceId, roleId)
+    properties: {
+      roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roleId)
+      principalId: systemAssignedPrincipalId
+      principalType: 'ServicePrincipal'
+    }
+  }
+]
+
 resource azureMapsAccount 'Microsoft.Maps/accounts@2023-06-01' existing = if (mapsEnabled) {
   name: azureMapsAccountName
 }
 
+var azureMapsAccountResourceId = resourceId('Microsoft.Maps/accounts', azureMapsAccountName)
+
 resource azureMapsReaderRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (mapsEnabled) {
   scope: azureMapsAccount
-  name: guid(
-    resourceId('Microsoft.Maps/accounts', azureMapsAccountName),
-    functionAppResourceId,
-    azureMapsSearchRenderReaderRoleId
-  )
+  name: guid(azureMapsAccountResourceId, managedIdentity.id, azureMapsSearchRenderReaderRoleId)
   properties: {
     roleDefinitionId: subscriptionResourceId(
       'Microsoft.Authorization/roleDefinitions',
       azureMapsSearchRenderReaderRoleId
     )
-    principalId: functionApp.identity.principalId
+    principalId: managedIdentity.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+resource systemAssignedAzureMapsReaderRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (mapsEnabled && keepSystemAssignedIdentity) {
+  scope: azureMapsAccount
+  name: guid(azureMapsAccountResourceId, functionAppResourceId, azureMapsSearchRenderReaderRoleId)
+  properties: {
+    roleDefinitionId: subscriptionResourceId(
+      'Microsoft.Authorization/roleDefinitions',
+      azureMapsSearchRenderReaderRoleId
+    )
+    principalId: systemAssignedPrincipalId
     principalType: 'ServicePrincipal'
   }
 }
@@ -332,13 +398,26 @@ resource appInsights 'Microsoft.Insights/components@2020-02-02' existing = if (m
 
 resource monitoringMetricsPublisherRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (monitoringEnabled) {
   scope: appInsights
+  name: guid(appInsights.id, managedIdentity.id, monitoringMetricsPublisherRoleId)
+  properties: {
+    roleDefinitionId: subscriptionResourceId(
+      'Microsoft.Authorization/roleDefinitions',
+      monitoringMetricsPublisherRoleId
+    )
+    principalId: managedIdentity.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+resource systemAssignedMonitoringMetricsPublisherRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (monitoringEnabled && keepSystemAssignedIdentity) {
+  scope: appInsights
   name: guid(appInsights.id, functionAppResourceId, monitoringMetricsPublisherRoleId)
   properties: {
     roleDefinitionId: subscriptionResourceId(
       'Microsoft.Authorization/roleDefinitions',
       monitoringMetricsPublisherRoleId
     )
-    principalId: functionApp.identity.principalId
+    principalId: systemAssignedPrincipalId
     principalType: 'ServicePrincipal'
   }
 }
@@ -350,7 +429,8 @@ resource monitoringMetricsPublisherRole 'Microsoft.Authorization/roleAssignments
 resource functionAppOneDeploy 'Microsoft.Web/sites/extensions@2025-03-01' = {
   parent: functionApp
   name: 'onedeploy'
-  dependsOn: [storageBlobRole]
+  // The identity that publishes the package needs Storage Blob Data Owner first.
+  dependsOn: [storageRoles, systemAssignedStorageRoles]
   // The Azure Functions Flex docs require packageUri/remoteBuild here, but the
   // current Bicep type provider does not model onedeploy's request body yet.
   #disable-next-line BCP187
@@ -362,8 +442,11 @@ resource functionAppOneDeploy 'Microsoft.Web/sites/extensions@2025-03-01' = {
 
 // ── Outputs ───────────────────────────────────────────────────────────────────
 
-@description('Object ID of the system-assigned Managed Identity — needed for Graph role assignments and setup-graph-permissions.ps1.')
-output managedIdentityObjectId string = functionApp.identity.principalId
+@description('Object ID (principalId) of the user-assigned managed identity the Function App runs as — needed for Graph role assignments and setup-graph-permissions.ps1.')
+output managedIdentityObjectId string = managedIdentity.properties.principalId
+
+@description('Client ID of the user-assigned managed identity.')
+output managedIdentityClientId string = managedIdentity.properties.clientId
 
 @description('The Function App name.')
 output functionAppName string = functionAppName

@@ -38,7 +38,7 @@ CORS, SharePoint page access, or Azure RBAC around the deployed resources.
 - The function identifies the caller only from EasyAuth headers. It does not
   accept a user ID for sponsor lookup from query parameters or request bodies.
 - Microsoft Graph is called only from the Azure Function by using its
-  system-assigned Managed Identity.
+  user-assigned Managed Identity.
 
 ## Primary Controls
 

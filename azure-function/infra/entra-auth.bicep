@@ -20,7 +20,7 @@ var docsUrl = 'https://guest-sponsor-info.workoho.cloud'
 // which SPFx AadHttpClient acquires its tokens; see modules/functionapp.bicep.
 var sharePointWebClientExtensibilityAppId = loadJsonContent('modules/sharepoint-web-client.json').appId
 var appRegDescription = 'EasyAuth identity provider for the "Guest Sponsor Info" SharePoint Online web part (SPFx). Authenticates requests from the web part to the Azure Function proxy, which calls Microsoft Graph on behalf of signed-in guest users to retrieve their Entra sponsor information. Tokens are acquired silently via pre-authorized SharePoint Online Web Client Extensibility. Docs: ${docsUrl}'
-var appRegNotes = 'Do not delete — the "Guest Sponsor Info" SharePoint web part depends on this for guest sponsor lookups via Microsoft Graph. The associated Azure Function uses a system-assigned Managed Identity for Graph API calls (User.Read.All, Presence.Read.All, MailboxSettings.Read, TeamMember.Read.All). Docs: ${docsUrl}'
+var appRegNotes = 'Do not delete — the "Guest Sponsor Info" SharePoint web part depends on this for guest sponsor lookups via Microsoft Graph. The associated Azure Function uses a user-assigned Managed Identity for Graph API calls (User.Read.All, Presence.Read.All, MailboxSettings.Read, TeamMember.Read.All). Docs: ${docsUrl}'
 var appRegInfo = {
   termsOfServiceUrl: '${repositoryUrl}/blob/main/docs/terms-of-use.md'
   privacyStatementUrl: '${repositoryUrl}/blob/main/docs/privacy-policy.md'

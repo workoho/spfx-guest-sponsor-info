@@ -463,17 +463,23 @@ let appCredential: TokenCredential | undefined;
  * Credential for the app's own calls: Microsoft Graph application permissions
  * and the Azure Maps data plane.
  *
- * Hosted in Azure it is the app's system-assigned managed identity and nothing
- * else, so a misconfiguration fails closed instead of silently trying other
- * credential sources. Only the local development host uses
- * DefaultAzureCredential (Azure CLI or service-principal environment variables).
+ * Hosted in Azure it is the app's managed identity and nothing else, so a
+ * misconfiguration fails closed instead of silently trying other credential
+ * sources: the user-assigned identity named by AZURE_CLIENT_ID, or the
+ * system-assigned identity while an older installation still runs as it.
+ * Only the local development host uses DefaultAzureCredential (Azure CLI or
+ * service-principal environment variables).
  * One instance per worker lets the SDK reuse its token cache across invocations.
  */
 function getAppCredential(): TokenCredential {
   if (!appCredential) {
-    appCredential = isLocalDevelopmentHost()
-      ? new DefaultAzureCredential()
-      : new ManagedIdentityCredential();
+    if (isLocalDevelopmentHost()) {
+      appCredential = new DefaultAzureCredential();
+    } else {
+      // ManagedIdentityCredential reads no environment variable itself.
+      const clientId = process.env.AZURE_CLIENT_ID?.trim();
+      appCredential = clientId ? new ManagedIdentityCredential({ clientId }) : new ManagedIdentityCredential();
+    }
   }
   return appCredential;
 }

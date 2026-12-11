@@ -100,10 +100,9 @@ through its Managed Identity.
 
 ### Azure Function — Application Permissions (acting as its own Managed Identity)
 
-These permissions are granted to the Function App's system-assigned Managed
-Identity by running `infra/setup-graph-permissions.ps1`. They allow the
-function to query Microsoft Graph server-side, independent of the guest user's
-own consent.
+These permissions are granted to the Function App's Managed Identity by
+running `infra/setup-graph-permissions.ps1`. They allow the function to query
+Microsoft Graph server-side, independent of the guest user's own consent.
 
 | Permission | Purpose | Required? |
 |-|-|-|
@@ -174,8 +173,8 @@ The following commitments apply to the Solution:
 - **No token forwarding.** Bearer tokens issued by Entra ID are validated
   server-side by Azure App Service EasyAuth. The function code never parses
   or forwards raw token strings.
-- **No stored credentials.** The Azure Function uses a system-assigned Managed
-  Identity. No client secrets, certificates, or passwords are stored in code or
+- **No stored credentials.** The Azure Function uses a Managed Identity. No
+  client secrets, certificates, or passwords are stored in code or
   configuration.
 - **GDPR/data residency.** All personal data processed by the Solution stays
   within the tenant's Microsoft 365 and Azure regions. Workoho has no ability

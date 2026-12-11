@@ -123,7 +123,7 @@ if (-not $env:FUNCTION_APP_URL -and $env:FUNCTION_APP_NAME -and $env:AZURE_RESOU
 
 if (-not $env:MANAGED_IDENTITY_OBJECT_ID -and $env:FUNCTION_APP_NAME -and $env:AZURE_RESOURCE_GROUP) {
   try {
-    $_principalId = (az functionapp identity show --name $env:FUNCTION_APP_NAME --resource-group $env:AZURE_RESOURCE_GROUP --query principalId -o tsv 2>$null).Trim()
+    $_principalId = (az identity show --name "$($env:FUNCTION_APP_NAME)-id" --resource-group $env:AZURE_RESOURCE_GROUP --query principalId -o tsv 2>$null).Trim()
     if ($_principalId -and $_principalId -ne 'null') {
       $env:MANAGED_IDENTITY_OBJECT_ID = $_principalId
       $env:managedIdentityObjectId = $_principalId

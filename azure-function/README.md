@@ -50,8 +50,9 @@ identity. The caller OID is read exclusively from the EasyAuth-validated
 ### Function → Microsoft Graph (application, via Managed Identity)
 
 No stored credentials. In Azure the Function App authenticates with
-`ManagedIdentityCredential` (system-assigned Managed Identity) and nothing
-else. Only the local development host (`LOCAL_DEV_MODE=true`, outside Azure)
+`ManagedIdentityCredential` and nothing else: the user-assigned Managed
+Identity that `AZURE_CLIENT_ID` names, or the system-assigned one while an
+older installation still runs as it. Only the local development host (`LOCAL_DEV_MODE=true`, outside Azure)
 uses `DefaultAzureCredential`, which resolves to Azure CLI credentials
 (`az login`) or environment-variable service-principal credentials.
 
@@ -117,6 +118,7 @@ any other client application with HTTP 403.
 | `BATCH_TIMEOUT_MS` | | `4000` | Timeout in ms for the Graph `$batch` call (profiles + manager). |
 | `PRESENCE_TIMEOUT_MS` | | `2500` | Timeout in ms for the presence Graph call. |
 | `MAPS_TIMEOUT_MS` | | `5000` | Timeout in ms for each Azure Maps call (geocoding, static image). |
+| `AZURE_CLIENT_ID` | | — | Client ID of the user-assigned Managed Identity the app runs as. The deployment sets it. Empty in Azure: the system-assigned identity. Locally, only `DefaultAzureCredential` reads it (service principal). |
 | `AZURE_MAPS_CLIENT_ID` | | — | `uniqueId` of the Azure Maps account, sent as `x-ms-client-id`. The deployment sets it when `deployAzureMaps=true`. Empty: `getAddressMap` answers `MAPS_NOT_CONFIGURED`. Locally, your `az login` identity needs Azure Maps Search and Render Data Reader on the account. |
 | `RATE_LIMIT_ENABLED` | | `false` | Enable per-user rate limiting for authenticated callers. |
 | `RATE_LIMIT_MAX_REQUESTS` | | `12` | Max requests per user and endpoint per window when rate limiting is enabled. |

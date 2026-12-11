@@ -318,7 +318,9 @@ and no `WEBSITE_SITE_NAME`, which App Service sets on every hosted app.
 
 The function picks its Microsoft Graph credential by host:
 
-- **In Azure** — `ManagedIdentityCredential` (system-assigned Managed Identity), nothing else.
+- **In Azure** — `ManagedIdentityCredential`, nothing else: the user-assigned Managed Identity
+  that `AZURE_CLIENT_ID` names, or the system-assigned one while an older installation still
+  runs as it.
 - **Local development host** — `DefaultAzureCredential`: Azure CLI (`az login`), or a
   service principal when `AZURE_CLIENT_ID` / `AZURE_TENANT_ID` / `AZURE_CLIENT_SECRET` are set.
 
