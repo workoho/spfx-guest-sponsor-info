@@ -10,6 +10,7 @@ import { TokenCredentialAuthenticationProvider } from '@microsoft/microsoft-grap
 import packageJson from '../package.json';
 import { isNewerVersion, latestGitHubVersion, latestGitHubReleaseUrl } from './releaseState.js';
 import {
+  type AddressField,
   AzureMapsError,
   buildAddressQuery,
   getCachedAddressMap,
@@ -495,9 +496,10 @@ function getRateLimitConfig(): { enabled: boolean; maxRequests: number; windowMs
   return { enabled, maxRequests, windowMs };
 }
 
-type RateLimitEndpoint = 'getGuestSponsors' | 'getPresence' | 'getPhoto' | 'getAddressMap';
+/** The endpoints registered through registerAuthorizedEndpoint. */
+type AuthorizedEndpoint = 'getGuestSponsors' | 'getPresence' | 'getPhoto' | 'getAddressMap';
 
-function getRateLimitKey(endpoint: RateLimitEndpoint, subjectKey: string): string {
+function getRateLimitKey(endpoint: AuthorizedEndpoint, subjectKey: string): string {
   return `${endpoint}:${subjectKey}`;
 }
 
@@ -918,13 +920,14 @@ type RequestAuthorization =
  *    and its tenant, audience and calling-app claims (403,
  *    validateClientAuthorization).
  *
- * A new endpoint calls this before anything else that touches caller data.
+ * Only registerAuthorizedEndpoint calls this, so no endpoint can skip it or
+ * call it after touching caller data.
  */
 function authorizeRequest(
   request: HttpRequest,
   context: InvocationContext,
   correlationId: string,
-  endpoint: RateLimitEndpoint
+  endpoint: AuthorizedEndpoint
 ): RequestAuthorization {
   const callerOid = resolveCallerOid(request);
   if (!callerOid) {
@@ -1228,7 +1231,7 @@ function answerNonGet(request: HttpRequest, correlationId: string): HttpResponse
 function rateLimitCaller(
   request: HttpRequest,
   correlationId: string,
-  endpoint: RateLimitEndpoint,
+  endpoint: AuthorizedEndpoint,
   callerOid: string
 ): HttpResponseInit | undefined {
   const rateLimitConfig = getRateLimitConfig();
@@ -1246,6 +1249,109 @@ function rateLimitCaller(
   );
   response.headers = { ...(response.headers ?? {}), 'Retry-After': String(rateLimitResult.retryAfterSeconds ?? 60) };
   return response;
+}
+
+/** The request's parameters, or the 400 response the endpoint returns as is. */
+type ParsedRequest<P> =
+  | { params: P; response?: undefined }
+  | { params?: undefined; response: HttpResponseInit };
+
+/**
+ * Reads and validates the request's own parameters. Runs before the
+ * authorization gate, so it sees neither the caller nor the invocation
+ * context, and must not touch caller data.
+ */
+type RequestParser<P> = (request: HttpRequest, correlationId: string) => ParsedRequest<P>;
+
+/** The part of an endpoint that runs only for an authorized caller. */
+type AuthorizedHandler<P> = (
+  request: HttpRequest,
+  context: InvocationContext,
+  correlationId: string,
+  callerOid: string,
+  params: P
+) => Promise<HttpResponseInit>;
+
+/** Parser for an endpoint that validates no parameters before the gate. */
+const noParams: RequestParser<undefined> = () => ({ params: undefined });
+
+type EndpointHandler = (request: HttpRequest, context: InvocationContext) => Promise<HttpResponseInit>;
+
+/**
+ * Registers an endpoint that acts on behalf of a caller. Every such endpoint
+ * is registered here, so none can skip the authorization gate.
+ *
+ * The handler, in order: answers OPTIONS and non-GET methods (answerNonGet),
+ * validates the request's parameters (parseRequest, 400), runs the
+ * authorization gate (authorizeRequest, 401/403/429), applies the per-caller
+ * rate limit (rateLimitCaller, 429), and only then calls `handle`. `name` is
+ * both the registered route and the key of both rate limits.
+ *
+ * At the function boundary the status code is normalized and an unhandled
+ * exception becomes a 500 with `failureMessage` as its error.
+ *
+ * Returns the handler without that boundary, for tests.
+ */
+function registerAuthorizedEndpoint<P>(
+  name: AuthorizedEndpoint,
+  failureMessage: string,
+  parseRequest: RequestParser<P>,
+  handle: AuthorizedHandler<P>
+): EndpointHandler {
+  const gated: EndpointHandler = async (request, context) => {
+    const correlationId = getCorrelationId(request);
+
+    const methodResponse = answerNonGet(request, correlationId);
+    if (methodResponse) return methodResponse;
+
+    const parsed = parseRequest(request, correlationId);
+    if (parsed.response) return parsed.response;
+
+    const authorization = authorizeRequest(request, context, correlationId, name);
+    if (authorization.response) return authorization.response;
+    const { callerOid } = authorization;
+
+    const rateLimitResponse = rateLimitCaller(request, correlationId, name, callerOid);
+    if (rateLimitResponse) return rateLimitResponse;
+
+    return handle(request, context, correlationId, callerOid, parsed.params);
+  };
+
+  app.http(name, {
+    methods: ['GET', 'OPTIONS'],
+    authLevel: 'anonymous', // Authentication is enforced by EasyAuth, not the function key.
+    handler: async (request, context) => {
+      try {
+        const response = await gated(request, context);
+        return { ...response, status: getValidHttpStatus(response.status) };
+      } catch (error) {
+        const correlationId = getCorrelationId(request);
+        context.error(`Unhandled exception in ${name}:`, error);
+        return jsonErrorResponse(
+          request, 500, correlationId,
+          failureMessage, 'UNHANDLED_EXCEPTION',
+          'Unexpected backend exception occurred', true
+        );
+      }
+    },
+  });
+
+  return gated;
+}
+
+/** Requires the `userId` query parameter to be an Entra object ID. */
+function parseUserIdQuery(request: HttpRequest, correlationId: string): ParsedRequest<string> {
+  const userId = request.query.get('userId') ?? '';
+  if (!isValidGuid(userId)) {
+    return {
+      response: jsonErrorResponse(
+        request, 400, correlationId,
+        'Bad Request', 'INVALID_USER_ID',
+        'userId must be a valid Entra object ID (GUID)', false
+      ),
+    };
+  }
+  return { params: userId };
 }
 
 /**
@@ -1386,22 +1492,16 @@ async function authorizeTargetUser(
  * Azure CLI or environment-variable credentials instead.
  * No client secrets are stored anywhere.
  */
-export async function getGuestSponsors(
+export const getGuestSponsors = registerAuthorizedEndpoint(
+  'getGuestSponsors', 'Failed to retrieve sponsor information.', noParams, handleGetGuestSponsors
+);
+
+async function handleGetGuestSponsors(
   request: HttpRequest,
-  context: InvocationContext
+  context: InvocationContext,
+  correlationId: string,
+  callerOid: string
 ): Promise<HttpResponseInit> {
-  const correlationId = getCorrelationId(request);
-
-  const methodResponse = answerNonGet(request, correlationId);
-  if (methodResponse) return methodResponse;
-
-  const authorization = authorizeRequest(request, context, correlationId, 'getGuestSponsors');
-  if (authorization.response) return authorization.response;
-  const { callerOid } = authorization;
-
-  const rateLimitResponse = rateLimitCaller(request, correlationId, 'getGuestSponsors', callerOid);
-  if (rateLimitResponse) return rateLimitResponse;
-
   // Version compatibility check.
   //
   // When the web part sends X-Client-Version and it does not match the running
@@ -1980,40 +2080,6 @@ function corsHeaders(request: HttpRequest): Record<string, string> {
   return headers;
 }
 
-/**
- * Final guard at the function boundary: normalize response status codes and
- * ensure unexpected exceptions still return a valid HTTP response.
- */
-async function safeGetGuestSponsors(
-  request: HttpRequest,
-  context: InvocationContext
-): Promise<HttpResponseInit> {
-  try {
-    const response = await getGuestSponsors(request, context);
-    return {
-      ...response,
-      status: getValidHttpStatus(response.status),
-    };
-  } catch (error) {
-    const correlationId = getCorrelationId(request);
-    context.error('Unhandled exception in safeGetGuestSponsors:', error);
-    return jsonErrorResponse(
-      request,
-      500,
-      correlationId,
-      'Failed to retrieve sponsor information.',
-      'UNHANDLED_EXCEPTION',
-      'Unexpected backend exception occurred',
-      true
-    );
-  }
-}
-
-app.http('getGuestSponsors', {
-  methods: ['GET', 'OPTIONS'],
-  authLevel: 'anonymous', // Authentication is enforced by EasyAuth, not the function key.
-  handler: safeGetGuestSponsors,
-});
 
 /**
  * HTTP GET - returns Microsoft Teams presence for a list of Entra object IDs.
@@ -2031,16 +2097,12 @@ app.http('getGuestSponsors', {
  * returns HTTP 200 with an empty presences array and logs a warning.  The caller
  * should preserve any previously loaded presence data on screen.
  */
-export async function getPresence(
-  request: HttpRequest,
-  context: InvocationContext
-): Promise<HttpResponseInit> {
-  const correlationId = getCorrelationId(request);
+export const getPresence = registerAuthorizedEndpoint(
+  'getPresence', 'Failed to retrieve presence information.', parsePresenceIds, handleGetPresence
+);
 
-  const methodResponse = answerNonGet(request, correlationId);
-  if (methodResponse) return methodResponse;
-
-  // Parse and validate the 'ids' query parameter.
+/** Requires `ids` to hold at least one Entra object ID; keeps the first MAX_SPONSORS. */
+function parsePresenceIds(request: HttpRequest, correlationId: string): ParsedRequest<string[]> {
   const rawIds = request.query.get('ids') ?? '';
   const ids = rawIds
     .split(',')
@@ -2049,24 +2111,28 @@ export async function getPresence(
     .slice(0, MAX_SPONSORS); // cap to prevent abusive large requests
 
   if (ids.length === 0) {
-    return jsonErrorResponse(
-      request,
-      400,
-      correlationId,
-      'Bad Request',
-      'INVALID_IDS',
-      'ids must be a comma-separated list of up to 5 valid Entra object ID GUIDs',
-      false
-    );
+    return {
+      response: jsonErrorResponse(
+        request,
+        400,
+        correlationId,
+        'Bad Request',
+        'INVALID_IDS',
+        'ids must be a comma-separated list of up to 5 valid Entra object ID GUIDs',
+        false
+      ),
+    };
   }
+  return { params: ids };
+}
 
-  const authorization = authorizeRequest(request, context, correlationId, 'getPresence');
-  if (authorization.response) return authorization.response;
-  const { callerOid } = authorization;
-
-  const rateLimitResponse = rateLimitCaller(request, correlationId, 'getPresence', callerOid);
-  if (rateLimitResponse) return rateLimitResponse;
-
+async function handleGetPresence(
+  request: HttpRequest,
+  context: InvocationContext,
+  correlationId: string,
+  callerOid: string,
+  ids: string[]
+): Promise<HttpResponseInit> {
   // Mock mode — return demo presence without Graph credentials.
   if (isLocalDevelopmentHost() && isTrue(process.env.MOCK_MODE)) {
     context.log('MOCK_MODE active — returning demo presence data');
@@ -2206,36 +2272,6 @@ export async function getPresence(
   }
 }
 
-async function safeGetPresence(
-  request: HttpRequest,
-  context: InvocationContext
-): Promise<HttpResponseInit> {
-  try {
-    const response = await getPresence(request, context);
-    return {
-      ...response,
-      status: getValidHttpStatus(response.status),
-    };
-  } catch (error) {
-    const correlationId = getCorrelationId(request);
-    context.error('Unhandled exception in safeGetPresence:', error);
-    return jsonErrorResponse(
-      request,
-      500,
-      correlationId,
-      'Failed to retrieve presence information.',
-      'UNHANDLED_EXCEPTION',
-      'Unexpected backend exception occurred',
-      true
-    );
-  }
-}
-
-app.http('getPresence', {
-  methods: ['GET', 'OPTIONS'],
-  authLevel: 'anonymous', // Authentication is enforced by EasyAuth, not the function key.
-  handler: safeGetPresence,
-});
 
 /**
  * HTTP GET - lightweight health-check endpoint.
@@ -2286,31 +2322,17 @@ app.http('ping', {
  *   200 { photoUrl: "data:image/jpeg;base64,…" }
  *   404 when Graph returns 404 (no photo set for this user)
  */
-export async function getPhoto(
+export const getPhoto = registerAuthorizedEndpoint(
+  'getPhoto', 'Failed to retrieve photo.', parseUserIdQuery, handleGetPhoto
+);
+
+async function handleGetPhoto(
   request: HttpRequest,
-  context: InvocationContext
+  context: InvocationContext,
+  correlationId: string,
+  callerOid: string,
+  userId: string
 ): Promise<HttpResponseInit> {
-  const correlationId = getCorrelationId(request);
-
-  const methodResponse = answerNonGet(request, correlationId);
-  if (methodResponse) return methodResponse;
-
-  const userId = request.query.get('userId') ?? '';
-  if (!isValidGuid(userId)) {
-    return jsonErrorResponse(
-      request, 400, correlationId,
-      'Bad Request', 'INVALID_USER_ID',
-      'userId must be a valid Entra object ID (GUID)', false
-    );
-  }
-
-  const authorization = authorizeRequest(request, context, correlationId, 'getPhoto');
-  if (authorization.response) return authorization.response;
-  const { callerOid } = authorization;
-
-  const rateLimitResponse = rateLimitCaller(request, correlationId, 'getPhoto', callerOid);
-  if (rateLimitResponse) return rateLimitResponse;
-
   const credential = getAppCredential();
   const authorized = await authorizeTargetUser(
     request, context, correlationId, callerOid, userId, 'getPhoto', credential
@@ -2354,29 +2376,6 @@ export async function getPhoto(
   }
 }
 
-async function safeGetPhoto(
-  request: HttpRequest,
-  context: InvocationContext
-): Promise<HttpResponseInit> {
-  try {
-    const response = await getPhoto(request, context);
-    return { ...response, status: getValidHttpStatus(response.status) };
-  } catch (error) {
-    const correlationId = getCorrelationId(request);
-    context.error('Unhandled exception in safeGetPhoto:', error);
-    return jsonErrorResponse(
-      request, 500, correlationId,
-      'Failed to retrieve photo.', 'UNHANDLED_EXCEPTION',
-      'Unexpected backend exception occurred', true
-    );
-  }
-}
-
-app.http('getPhoto', {
-  methods: ['GET', 'OPTIONS'],
-  authLevel: 'anonymous', // Authentication is enforced by EasyAuth, not the function key.
-  handler: safeGetPhoto,
-});
 
 /**
  * Lets getAddressMap read the address of `userId` only where getGuestSponsors
@@ -2459,39 +2458,37 @@ async function authorizeAddressTarget(
  *       ADDRESS_NOT_FOUND when the shown fields hold no usable address,
  *       MAP_NO_MATCH when Azure Maps finds no match precise enough to show.
  */
-export async function getAddressMap(
+export const getAddressMap = registerAuthorizedEndpoint(
+  'getAddressMap', 'Failed to render map.', parseAddressMapQuery, handleGetAddressMap
+);
+
+/** Requires `userId` (an Entra object ID) and `fields` (parseAddressFields). */
+function parseAddressMapQuery(
   request: HttpRequest,
-  context: InvocationContext
-): Promise<HttpResponseInit> {
-  const correlationId = getCorrelationId(request);
-
-  const methodResponse = answerNonGet(request, correlationId);
-  if (methodResponse) return methodResponse;
-
-  const userId = request.query.get('userId') ?? '';
-  if (!isValidGuid(userId)) {
-    return jsonErrorResponse(
-      request, 400, correlationId,
-      'Bad Request', 'INVALID_USER_ID',
-      'userId must be a valid Entra object ID (GUID)', false
-    );
-  }
+  correlationId: string
+): ParsedRequest<{ userId: string; fields: AddressField[] }> {
+  const user = parseUserIdQuery(request, correlationId);
+  if (user.response) return user;
   const fields = parseAddressFields(request.query.get('fields'));
   if (!fields) {
-    return jsonErrorResponse(
-      request, 400, correlationId,
-      'Bad Request', 'INVALID_ADDRESS_FIELDS',
-      'fields must list one or more of street, postalCode, city, state, country without duplicates', false
-    );
+    return {
+      response: jsonErrorResponse(
+        request, 400, correlationId,
+        'Bad Request', 'INVALID_ADDRESS_FIELDS',
+        'fields must list one or more of street, postalCode, city, state, country without duplicates', false
+      ),
+    };
   }
+  return { params: { userId: user.params, fields } };
+}
 
-  const authorization = authorizeRequest(request, context, correlationId, 'getAddressMap');
-  if (authorization.response) return authorization.response;
-  const { callerOid } = authorization;
-
-  const rateLimitResponse = rateLimitCaller(request, correlationId, 'getAddressMap', callerOid);
-  if (rateLimitResponse) return rateLimitResponse;
-
+async function handleGetAddressMap(
+  request: HttpRequest,
+  context: InvocationContext,
+  correlationId: string,
+  callerOid: string,
+  { userId, fields }: { userId: string; fields: AddressField[] }
+): Promise<HttpResponseInit> {
   const mapsClientId = process.env.AZURE_MAPS_CLIENT_ID?.trim();
   if (!mapsClientId) {
     return jsonErrorResponse(
@@ -2594,29 +2591,6 @@ export async function getAddressMap(
   return response;
 }
 
-async function safeGetAddressMap(
-  request: HttpRequest,
-  context: InvocationContext
-): Promise<HttpResponseInit> {
-  try {
-    const response = await getAddressMap(request, context);
-    return { ...response, status: getValidHttpStatus(response.status) };
-  } catch (error) {
-    const correlationId = getCorrelationId(request);
-    context.error('Unhandled exception in safeGetAddressMap:', error);
-    return jsonErrorResponse(
-      request, 500, correlationId,
-      'Failed to render map.', 'UNHANDLED_EXCEPTION',
-      'Unexpected backend exception occurred', true
-    );
-  }
-}
-
-app.http('getAddressMap', {
-  methods: ['GET', 'OPTIONS'],
-  authLevel: 'anonymous', // Authentication is enforced by EasyAuth, not the function key.
-  handler: safeGetAddressMap,
-});
 
 /**
  * HTTP GET - returns the latest published GitHub release version cached in memory.
