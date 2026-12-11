@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 
 import * as React from 'react';
-import * as ReactDom from 'react-dom';
+import { createRoot, type Root } from 'react-dom/client';
 import { Version } from '@microsoft/sp-core-library';
 import {
   type IPropertyPaneConfiguration,
@@ -205,6 +205,8 @@ export default class GuestSponsorInfoWebPart extends BaseClientSideWebPart<IGues
   private static readonly _GITHUB_CACHE_TTL = 3_600_000;
   private _themeProvider: ThemeProvider | undefined;
   private _theme: IReadonlyTheme | undefined;
+  /** One React root per container: the web part itself and each property-pane field. */
+  private readonly _reactRoots = new WeakMap<Element, Root>();
   /** Resolved Fluent v9 theme — derived from `_theme` via `createV9Theme`, falling back to `webLightTheme`. */
   private _v9Theme: Theme = webLightTheme;
 
@@ -722,14 +724,26 @@ export default class GuestSponsorInfoWebPart extends BaseClientSideWebPart<IGues
     return strings.LocationDisplayHintSeparateRows;
   }
 
-  /** Thin wrapper so the file has exactly one `ReactDom.render` call site (ESLint pair-react-dom-render-unmount). */
+  /**
+   * Renders into the container's React root, creating it on first use.
+   * React 18 binds a root to its container once; calling createRoot again on
+   * the same element would start a second, competing tree.
+   */
   private _renderReactTree(tree: React.ReactElement, container: Element): void {
-    ReactDom.render(tree, container);
+    let root = this._reactRoots.get(container);
+    if (!root) {
+      root = createRoot(container);
+      this._reactRoots.set(container, root);
+    }
+    root.render(tree);
   }
 
-  /** Thin wrapper so the file has exactly one `ReactDom.unmountComponentAtNode` call site (ESLint pair-react-dom-render-unmount). */
+  /** Unmounts and forgets the container's root; a container without one is left alone. */
   private _unmountReactTree(container: Element): void {
-    ReactDom.unmountComponentAtNode(container);
+    const root = this._reactRoots.get(container);
+    if (!root) return;
+    this._reactRoots.delete(container);
+    root.unmount();
   }
 
   /**
