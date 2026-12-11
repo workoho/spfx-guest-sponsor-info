@@ -4,7 +4,7 @@
  *
  * The endpoints come from the app.http registrations, not from a list kept
  * here, so a new endpoint is covered the moment it is registered. One that
- * does not go through authorizedHandler fails here.
+ * does not go through registerAuthorizedEndpoint fails here.
  *
  * All identifiers are made-up test GUIDs.
  */
