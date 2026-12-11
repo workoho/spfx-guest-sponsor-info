@@ -1,3 +1,8 @@
 {
-  "extends": "./node_modules/@microsoft/spfx-web-build-rig/profiles/default/tsconfig-base.json"
+  "extends": "./node_modules/@microsoft/spfx-web-build-rig/profiles/default/tsconfig-base.json",
+  "watchOptions": {
+    // From the SPFx 1.24 template: the copilot-agent task rewrites temp/copilot
+    // and teams/ on every build, which would retrigger `heft start` endlessly.
+    "excludeDirectories": ["**/teams", "**/temp/copilot"]
+  }
 }

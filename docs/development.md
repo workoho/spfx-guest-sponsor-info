@@ -10,7 +10,7 @@ For a visual system overview, see [architecture-diagram.md](architecture-diagram
 
 | Requirement | Version |
 |---|---|
-| Node.js | `>=22.14.0 <23.0.0` (see `engines` in `package.json`) |
+| Node.js | 22 from 22.14.0, 24 or 26 (see `engines` in `package.json`) |
 | npm | Bundled with Node.js |
 | Lint tools | Pinned in `mise.toml` |
 
