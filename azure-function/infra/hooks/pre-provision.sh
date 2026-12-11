@@ -560,11 +560,29 @@ prepare_direct_azd_entra_inputs
 # Installations before the user-assigned identity ran as the Function App's
 # system-assigned identity. AZURE_FUNCTION_SYSTEM_IDENTITY walks them over in
 # three provisions (docs/deployment.md, "Moving to the user-assigned managed
-# identity"): active -> standby -> removed. When the variable is unset, an app
-# that still has its system-assigned identity stays on it ("active"), so a
-# plain re-provision never switches a running installation. "standby" and
+# identity"): active -> standby -> removed. When the variable is unset, the
+# step follows the app as it runs now: the system-assigned identity alone or
+# without AZURE_CLIENT_ID is "active", both identities with AZURE_CLIENT_ID is
+# "standby", so a plain re-provision never switches a running installation in
+# either direction. "standby" and
 # "removed" are refused while the app has no user-assigned identity yet: its
 # Graph app roles would be missing at the switch.
+# True when the app setting AZURE_CLIENT_ID exists, i.e. the app runs as its
+# user-assigned identity. Only the setting's name is read.
+has_azure_client_id_setting() {
+  local count
+
+  if ! count="$(az functionapp config appsettings list \
+    --resource-group "$1" \
+    --name "$2" \
+    --query "length([?name=='AZURE_CLIENT_ID'])" \
+    -o tsv 2>/dev/null)"; then
+    echo "ERROR: Could not read the app settings of Function App '$2'." >&2
+    exit 1
+  fi
+  [[ "${count}" -gt 0 ]]
+}
+
 resolve_system_identity_step() {
   local requested_step
   local resource_group_name
@@ -595,14 +613,16 @@ resolve_system_identity_step() {
   fi
 
   if [[ -z "${requested_step}" ]]; then
-    if [[ "${identity_type}" == *SystemAssigned* ]]; then
+    if [[ "${identity_type}" != *SystemAssigned* ]]; then
+      requested_step='removed'
+    elif [[ "${identity_type}" == *UserAssigned* ]] && has_azure_client_id_setting "${resource_group_name}" "${function_app_name}"; then
+      requested_step='standby'
+    else
       requested_step='active'
       echo ''
       echo 'The Function App still runs as its system-assigned identity.'
-      echo 'This provision adds the user-assigned identity next to it and keeps the app on the system-assigned one.'
+      echo 'This provision keeps it on that identity and gives the user-assigned identity its Azure roles.'
       echo 'Next steps: docs/deployment.md, "Moving to the user-assigned managed identity".'
-    else
-      requested_step='removed'
     fi
   elif [[ "${requested_step}" != 'active' && "${identity_type}" == 'SystemAssigned' ]]; then
     echo "ERROR: AZURE_FUNCTION_SYSTEM_IDENTITY='${requested_step}' needs the user-assigned identity, which Function App '${function_app_name}' does not have yet." >&2

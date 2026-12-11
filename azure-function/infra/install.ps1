@@ -77,6 +77,9 @@
 .PARAMETER SkipGraphRoleAssignments
     Forwarded to deploy-azure.ps1.
 
+.PARAMETER SystemAssignedIdentity
+    Forwarded to deploy-azure.ps1.
+
 .PARAMETER PreflightOnly
     Forwarded to deploy-azure.ps1.
 
@@ -114,6 +117,8 @@ param(
   [ValidateSet(512, 2048)]
   [int]$InstanceMemoryMB = 512,
   [bool]$SkipGraphRoleAssignments = $false,
+  [ValidateSet('active', 'standby', 'removed')]
+  [string]$SystemAssignedIdentity,
   [switch]$PreflightOnly
 )
 

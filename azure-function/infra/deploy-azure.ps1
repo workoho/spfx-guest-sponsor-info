@@ -95,6 +95,13 @@
     resolves that reference first and stops before deploying when it finds no
     source, whether or not Graph assignments are deferred.
 
+.PARAMETER SystemAssignedIdentity
+    Migration step for an installation that still runs as the Function App's
+    system-assigned identity: active, standby or removed. Leave it out to keep
+    the step the app is in now; a new installation gets only the
+    user-assigned identity. See docs/deployment.md, "Moving to the
+    user-assigned managed identity".
+
 .PARAMETER PreflightOnly
     Install/check required tools, sign in, collect deployment settings, and
     validate the visible Azure/Entra prerequisites without running azd provision.
@@ -140,6 +147,8 @@ param(
   [ValidateSet(512, 2048)]
   [int]$InstanceMemoryMB = 512,
   [bool]$SkipGraphRoleAssignments = $false,
+  [ValidateSet('active', 'standby', 'removed')]
+  [string]$SystemAssignedIdentity,
   [Parameter(DontShow)]
   [string]$InstallerVersion = '',
   [switch]$PreflightOnly
@@ -2741,6 +2750,11 @@ function Invoke-AzdProvision {
     # Store the graph role assignment preference so the post-provision hook
     # can give the correct next-steps guidance.
     Invoke-Azd -Arguments @('env', 'set', 'AZURE_SKIP_GRAPH_ROLE_ASSIGNMENTS', $SkipRoles.ToString().ToLower())
+    # Set only on request: unset, the pre-provision hook keeps the identity
+    # step the app is in now.
+    if ($script:SystemAssignedIdentity) {
+      Invoke-Azd -Arguments @('env', 'set', 'AZURE_FUNCTION_SYSTEM_IDENTITY', $script:SystemAssignedIdentity)
+    }
   }
   finally {
     Pop-Location

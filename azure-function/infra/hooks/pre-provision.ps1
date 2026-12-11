@@ -603,11 +603,32 @@ Initialize-DirectAzdEntraContext
 # Installations before the user-assigned identity ran as the Function App's
 # system-assigned identity. AZURE_FUNCTION_SYSTEM_IDENTITY walks them over in
 # three provisions (docs/deployment.md, "Moving to the user-assigned managed
-# identity"): active -> standby -> removed. When the variable is unset, an app
-# that still has its system-assigned identity stays on it ("active"), so a
-# plain re-provision never switches a running installation. "standby" and
+# identity"): active -> standby -> removed. When the variable is unset, the
+# step follows the app as it runs now: the system-assigned identity alone or
+# without AZURE_CLIENT_ID is "active", both identities with AZURE_CLIENT_ID is
+# "standby", so a plain re-provision never switches a running installation in
+# either direction. "standby" and
 # "removed" are refused while the app has no user-assigned identity yet: its
 # Graph app roles would be missing at the switch.
+# True when the app setting AZURE_CLIENT_ID exists, i.e. the app runs as its
+# user-assigned identity. Only the setting's name is read.
+function Test-AzureClientIdSetting {
+  param(
+    [Parameter(Mandatory)][string]$ResourceGroupName,
+    [Parameter(Mandatory)][string]$FunctionAppName
+  )
+
+  $count = az functionapp config appsettings list `
+    --resource-group $ResourceGroupName `
+    --name $FunctionAppName `
+    --query "length([?name=='AZURE_CLIENT_ID'])" `
+    -o tsv 2>$null
+  if ($LASTEXITCODE -ne 0) {
+    throw "Could not read the app settings of Function App '$FunctionAppName'."
+  }
+  return [int]"$count".Trim() -gt 0
+}
+
 function Resolve-SystemIdentityStep {
   $requestedStep = Get-AzdEnvValue -Name 'AZURE_FUNCTION_SYSTEM_IDENTITY'
   $resourceGroupName = Get-AzdEnvValue -Name 'AZURE_RESOURCE_GROUP'
@@ -629,15 +650,18 @@ function Resolve-SystemIdentityStep {
   $identityType = "$identityType".Trim()
 
   if (-not $requestedStep) {
-    if ($identityType -like '*SystemAssigned*') {
+    if ($identityType -notlike '*SystemAssigned*') {
+      $requestedStep = 'removed'
+    }
+    elseif ($identityType -like '*UserAssigned*' -and (Test-AzureClientIdSetting -ResourceGroupName $resourceGroupName -FunctionAppName $functionAppName)) {
+      $requestedStep = 'standby'
+    }
+    else {
       $requestedStep = 'active'
       Write-Host ''
       Write-Host 'The Function App still runs as its system-assigned identity.'
-      Write-Host 'This provision adds the user-assigned identity next to it and keeps the app on the system-assigned one.'
+      Write-Host 'This provision keeps it on that identity and gives the user-assigned identity its Azure roles.'
       Write-Host 'Next steps: docs/deployment.md, "Moving to the user-assigned managed identity".'
-    }
-    else {
-      $requestedStep = 'removed'
     }
   }
   elseif ($requestedStep -ne 'active' -and $identityType -eq 'SystemAssigned') {
