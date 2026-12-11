@@ -42,10 +42,7 @@
   },
   "build": {
     "dockerfile": "Dockerfile",
-    "context": "..",
-    "args": {
-      "NODE_VERSION": "22.14.0"
-    }
+    "context": ".."
   },
   "remoteUser": "vscode",
   "postCreateCommand": "/bin/bash .devcontainer/post-create.sh",

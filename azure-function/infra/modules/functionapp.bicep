@@ -245,7 +245,7 @@ resource functionApp 'Microsoft.Web/sites@2025-03-01' = {
     serverFarmId: appServicePlan.id
     httpsOnly: true
     functionAppConfig: {
-      runtime: { name: 'node', version: '22' }
+      runtime: { name: 'node', version: '24' }
       scaleAndConcurrency: {
         maximumInstanceCount: maximumFlexInstances
         instanceMemoryMB: instanceMemoryMB

@@ -258,15 +258,15 @@
       enabled: false,
     },
     {
-      // A Node major goes in by hand. The SPFx release sets the Node majors
-      // the web part builds with (engines.node in package.json), and the
-      // Function's Node is one change across engines.node and @types/node in
-      // azure-function/package.json and the Flex Consumption runtime version
+      // A Node major goes in by hand, as one change: the pin in .tool-versions,
+      // which every workflow reads, NODE_VERSION in .devcontainer/Dockerfile,
+      // nodeVersion in .yo-rc.json, engines.node and @types/node in
+      // azure-function/package.json, and the Flex Consumption runtime version
       // in infra/modules/functionapp.bicep (functionAppConfig.runtime.version).
-      // By depName, because a workflow's node-version comes from
-      // actions/node-versions; mise stays out, so the dry-run task's Node
-      // keeps the rule above.
-      matchManagers: ['asdf', 'npm', 'github-actions'],
+      // The major has to be in the engines.node range the SPFx release sets
+      // in package.json and GA on Azure Functions. By depName; mise stays
+      // out, so the dry-run task's Node keeps the rule above.
+      matchManagers: ['asdf', 'npm'],
       matchDepNames: ['node', '@types/node'],
       matchUpdateTypes: ['major'],
       enabled: false,

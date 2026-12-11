@@ -1,6 +1,6 @@
 FROM mcr.microsoft.com/devcontainers/base:trixie
 
-ARG NODE_VERSION=22.22.3
+ARG NODE_VERSION=24.24.0
 ARG TARGETARCH
 
 ENV DEBIAN_FRONTEND=noninteractive

@@ -79,7 +79,7 @@ echo "SPFX_SERVE_TENANT_DOMAIN=<your-tenant>.sharepoint.com" >> .env
 
 ### Manual setup (without devcontainer)
 
-1. Install **Node.js 22.x** (stay within the `engines` range in `package.json`).
+1. Install the **Node.js** version `.tool-versions` pins (`mise install` in step 2 installs it).
 2. Run `mise install` for the lint tools that `mise.toml` pins.
 3. Run the bootstrap script:
 
