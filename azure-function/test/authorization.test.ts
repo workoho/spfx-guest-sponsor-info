@@ -70,6 +70,7 @@ const OTHER_APP_ID = '55555555-5555-4555-8555-555555555555';
 /** Environment variables these tests control; everything else is left alone. */
 const CONTROLLED_ENV = [
   'WEBSITE_SITE_NAME',
+  'AZURE_CLIENT_ID',
   'LOCAL_DEV_MODE',
   'MOCK_MODE',
   'TENANT_ID',
@@ -191,6 +192,19 @@ describe.each(ENDPOINTS.map(e => e.name))('%s authorization', endpoint => {
       expect(harness.identity.ManagedIdentityCredential).toHaveBeenCalledTimes(1);
       // No arguments: the system-assigned identity, no client ID override.
       expect(harness.identity.ManagedIdentityCredential).toHaveBeenCalledWith();
+      expect(harness.identity.DefaultAzureCredential).not.toHaveBeenCalled();
+    });
+
+    it('uses the user-assigned identity that AZURE_CLIENT_ID names', async () => {
+      process.env.AZURE_CLIENT_ID = '77777777-7777-4777-8777-777777777777';
+      const harness = await loadHarness();
+
+      await harness.call(endpoint, easyAuthHeaders());
+
+      expect(harness.identity.ManagedIdentityCredential).toHaveBeenCalledTimes(1);
+      expect(harness.identity.ManagedIdentityCredential).toHaveBeenCalledWith({
+        clientId: '77777777-7777-4777-8777-777777777777',
+      });
       expect(harness.identity.DefaultAzureCredential).not.toHaveBeenCalled();
     });
 

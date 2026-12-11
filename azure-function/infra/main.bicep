@@ -1,7 +1,7 @@
 targetScope = 'resourceGroup'
 
 metadata name = 'Guest Sponsor API for Microsoft Entra B2B'
-metadata description = 'Deploys the Azure-only hosting stack for the Guest Sponsor Info Function App, including Storage, Flex Consumption hosting, EasyAuth configuration, Log Analytics Workspace, and Application Insights. The Entra App Registration and Microsoft Graph role assignments are managed separately by entra-auth.bicep.'
+metadata description = 'Deploys the Azure-only hosting stack for the Guest Sponsor Info Function App, including its user-assigned managed identity, Storage, Flex Consumption hosting, EasyAuth configuration, Log Analytics Workspace, and Application Insights. The Entra App Registration and Microsoft Graph role assignments are managed separately by entra-auth.bicep.'
 metadata repository = 'https://github.com/workoho/spfx-guest-sponsor-info'
 metadata author = 'Workoho GmbH'
 metadata license = 'PolyForm-Shield-1.0.0'
@@ -44,6 +44,11 @@ param instanceMemoryMB string = '512'
 @metadata({ category: 'Deployment' })
 @description('Function package version to deploy. "latest" (default) = the release this template belongs to (version.json), so code and infrastructure always come from the same tagged release. SemVer without "v" prefix, e.g. "1.4.2" = pin to that specific release. The native Flex OneDeploy publish step re-runs whenever the resolved package URL changes.')
 param appVersion string = 'latest'
+
+@metadata({ category: 'Deployment' })
+@description('Migration step of the system-assigned identity for installations that ran as it before the user-assigned identity. "active": attached and in use while the user-assigned identity receives its roles. "standby": the app runs as the user-assigned identity; the system-assigned one stays attached with its roles for a rollback. "removed" (default): only the user-assigned identity. The pre-provision hook sets "active" for an existing app that still runs as its system-assigned identity. See docs/deployment.md, "Moving to the user-assigned managed identity".')
+@allowed(['active', 'standby', 'removed'])
+param systemAssignedIdentity string = 'removed'
 
 @metadata({ category: 'Deployment' })
 @description('Override the computed package ZIP URL. Leave empty (default) to auto-compute from appVersion. Use only when hosting the ZIP at a custom location.')
@@ -336,6 +341,7 @@ module functionApp './modules/functionapp.bicep' = {
       : ''
     azureMapsAccountName: deployAzureMapsEnabled ? azureMapsAccount.name : ''
     tags: effectiveTags
+    systemAssignedIdentity: systemAssignedIdentity
   }
 }
 
@@ -365,8 +371,11 @@ output functionAppUrl string = functionApp.outputs.functionAppUrl
 @description('The full function endpoint URL — use this for curl/Postman testing or health checks. The web part property pane only needs the base URL (functionAppUrl).')
 output sponsorApiEndpointUrl string = functionApp.outputs.sponsorApiEndpointUrl
 
-@description('Object ID of the system-assigned Managed Identity — needed for setup-graph-permissions.ps1.')
+@description('Object ID (principalId) of the user-assigned managed identity the Function App runs as — needed for setup-graph-permissions.ps1.')
 output managedIdentityObjectId string = functionApp.outputs.managedIdentityObjectId
+
+@description('Client ID of the user-assigned managed identity the Function App runs as.')
+output managedIdentityClientId string = functionApp.outputs.managedIdentityClientId
 
 @description('Name of the Application Insights component (empty when enableMonitoring=false).')
 #disable-next-line BCP318

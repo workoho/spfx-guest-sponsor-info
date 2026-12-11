@@ -96,7 +96,7 @@ if [[ -z "${FUNCTION_APP_URL:-}" && -n "${FUNCTION_APP_NAME:-}" && -n "${AZURE_R
 fi
 
 if [[ -z "${MANAGED_IDENTITY_OBJECT_ID:-}" && -n "${FUNCTION_APP_NAME:-}" && -n "${AZURE_RESOURCE_GROUP:-}" ]]; then
-  if principal_id="$(az functionapp identity show --name "${FUNCTION_APP_NAME}" --resource-group "${AZURE_RESOURCE_GROUP}" --query principalId -o tsv 2>/dev/null)"; then
+  if principal_id="$(az functionapp identity show --name "${FUNCTION_APP_NAME}" --resource-group "${AZURE_RESOURCE_GROUP}" --query "userAssignedIdentities.*.principalId | [0]" -o tsv 2>/dev/null)"; then
     if [[ -n "${principal_id}" && "${principal_id}" != "null" ]]; then
       MANAGED_IDENTITY_OBJECT_ID="${principal_id}"
       export MANAGED_IDENTITY_OBJECT_ID

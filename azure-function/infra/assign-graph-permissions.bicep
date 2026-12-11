@@ -9,7 +9,7 @@ metadata repository = 'https://github.com/workoho/spfx-guest-sponsor-info'
 metadata author = 'Workoho GmbH'
 metadata license = 'PolyForm-Shield-1.0.0'
 
-@description('Object ID (principalId) of the Function App system-assigned Managed Identity.')
+@description('Object ID (principalId) of the user-assigned managed identity the Function App runs as.')
 param managedIdentityObjectId string
 
 module graphPermissions './modules/graph-permissions.bicep' = {

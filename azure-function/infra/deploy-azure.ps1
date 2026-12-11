@@ -1025,7 +1025,9 @@ function Get-DeployedFunctionAppInfo {
   )
 
   try {
-    $_query = '{name:name,defaultHostName:defaultHostName,principalId:identity.principalId}'
+    # principalId: the user-assigned identity the app runs as and holds the
+    # Graph app roles, not the system-assigned one of older installations.
+    $_query = '{name:name,defaultHostName:defaultHostName,principalId:identity.userAssignedIdentities.*.principalId | [0]}'
     $_appJson = if ($FunctionAppName) {
       Invoke-AzureCliQuiet -Arguments @(
         'functionapp', 'show',

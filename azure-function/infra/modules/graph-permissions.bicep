@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 //
 // Assigns the Microsoft Graph application permissions required by the
-// Azure Function's system-assigned Managed Identity.
+// user-assigned managed identity the Azure Function runs as.
 //
 // Permissions assigned:
 //   User.Read.All         (df021288-...) — required: read sponsor profiles and photos
@@ -23,7 +23,7 @@
 
 extension microsoftGraphV1
 
-@description('Object ID (principalId) of the Function App system-assigned Managed Identity.')
+@description('Object ID (principalId) of the user-assigned managed identity the Function App runs as.')
 param managedIdentityObjectId string
 
 @description('When true, all role assignments are skipped. Use when Graph role assignment requires a separate Privileged Role Administrator step.')

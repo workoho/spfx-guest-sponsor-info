@@ -7,6 +7,7 @@
 # Runs before the Azure-only Bicep deployment to:
 #   1. Validate the Azure-side prerequisites and required environment values.
 #   2. Detect or prompt for the SharePoint tenant name when it is unset.
+#   3. Choose the migration step of the Function App's system-assigned identity.
 #
 # deploy-azure.ps1 prepares the Entra App Registration before azd provision and
 # writes the resolved Function App name plus EasyAuth client ID into the azd
@@ -440,11 +441,12 @@ $deployAzureMaps = Get-AzdEnvBooleanFlag -EnvValues $envValues -Name 'AZURE_DEPL
 $enableMonitoring = Get-AzdEnvBooleanFlag -EnvValues $envValues -Name 'AZURE_ENABLE_MONITORING' -DefaultValue $true
 $enableFailureAnomaliesAlert = Get-AzdEnvBooleanFlag -EnvValues $envValues -Name 'AZURE_ENABLE_FAILURE_ANOMALIES_ALERT' -DefaultValue $false
 
-# System-assigned identity on Microsoft.Web/sites does not require a separate
-# Microsoft.ManagedIdentity resource registration. A past exception was
-# Microsoft.ContainerInstance while Flex deployment still used deploymentScripts.
+# Microsoft.ManagedIdentity hosts the user-assigned identity the Function App
+# runs as. A past exception was Microsoft.ContainerInstance while Flex
+# deployment still used deploymentScripts.
 $requiredProviders = @(
   'Microsoft.Authorization',
+  'Microsoft.ManagedIdentity',
   'Microsoft.Resources',
   'Microsoft.Storage',
   'Microsoft.Web'
@@ -596,6 +598,61 @@ if ($envValues -notmatch 'AZURE_INSTANCE_MEMORY_MB=') {
 }
 
 Initialize-DirectAzdEntraContext
+
+# ── 2. Migration step of the system-assigned identity ───────────────────────
+# Installations before the user-assigned identity ran as the Function App's
+# system-assigned identity. AZURE_FUNCTION_SYSTEM_IDENTITY walks them over in
+# three provisions (docs/deployment.md, "Moving to the user-assigned managed
+# identity"): active -> standby -> removed. When the variable is unset, an app
+# that still has its system-assigned identity stays on it ("active"), so a
+# plain re-provision never switches a running installation. "standby" and
+# "removed" are refused while the app has no user-assigned identity yet: its
+# Graph app roles would be missing at the switch.
+function Resolve-SystemIdentityStep {
+  $requestedStep = Get-AzdEnvValue -Name 'AZURE_FUNCTION_SYSTEM_IDENTITY'
+  $resourceGroupName = Get-AzdEnvValue -Name 'AZURE_RESOURCE_GROUP'
+  $functionAppName = Get-AzdEnvValue -Name 'AZURE_FUNCTION_APP_NAME'
+
+  if ($requestedStep -notin @('', 'active', 'standby', 'removed')) {
+    throw "AZURE_FUNCTION_SYSTEM_IDENTITY='$requestedStep' is not one of: active, standby, removed."
+  }
+
+  # A list query returns an empty result for a missing app and fails only on a
+  # real error, which must not be mistaken for a fresh installation.
+  $identityType = az functionapp list `
+    --resource-group $resourceGroupName `
+    --query "[?name=='$functionAppName'].identity.type | [0]" `
+    -o tsv 2>$null
+  if ($LASTEXITCODE -ne 0) {
+    throw "Could not read the identity of Function App '$functionAppName'."
+  }
+  $identityType = "$identityType".Trim()
+
+  if (-not $requestedStep) {
+    if ($identityType -like '*SystemAssigned*') {
+      $requestedStep = 'active'
+      Write-Host ''
+      Write-Host 'The Function App still runs as its system-assigned identity.'
+      Write-Host 'This provision adds the user-assigned identity next to it and keeps the app on the system-assigned one.'
+      Write-Host 'Next steps: docs/deployment.md, "Moving to the user-assigned managed identity".'
+    }
+    else {
+      $requestedStep = 'removed'
+    }
+  }
+  elseif ($requestedStep -ne 'active' -and $identityType -eq 'SystemAssigned') {
+    throw @(
+      "AZURE_FUNCTION_SYSTEM_IDENTITY='$requestedStep' needs the user-assigned identity, which Function App '$functionAppName' does not have yet.",
+      'Provision once with: azd env set AZURE_FUNCTION_SYSTEM_IDENTITY active',
+      'Then grant its Graph app roles before you switch.'
+    ) -join ' '
+  }
+
+  Set-AzdEnvValue -Name 'AZURE_FUNCTION_SYSTEM_IDENTITY' -Value $requestedStep
+  Write-Host "  + System-assigned identity migration step: $requestedStep"
+}
+
+Resolve-SystemIdentityStep
 
 # ── 3. Entra role check ──────────────────────────────────────────────────────
 # The Azure-only azd phase deploys the hosting resources. The Entra bootstrap

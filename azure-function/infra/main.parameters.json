@@ -52,6 +52,9 @@
     },
     "appVersion": {
       "value": "${AZURE_APP_VERSION}"
+    },
+    "systemAssignedIdentity": {
+      "value": "${AZURE_FUNCTION_SYSTEM_IDENTITY}"
     }
   }
 }
