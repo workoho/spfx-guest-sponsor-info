@@ -108,10 +108,6 @@ const SPONSOR_UNAVAILABLE = {
 let container: HTMLDivElement;
 let root: Root;
 
-// createRoot defers work unless React knows it runs under act(); without this
-// flag it logs "not configured to support act(...)" on every update.
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
 beforeEach(() => {
   container = document.createElement('div');
   document.body.appendChild(container);

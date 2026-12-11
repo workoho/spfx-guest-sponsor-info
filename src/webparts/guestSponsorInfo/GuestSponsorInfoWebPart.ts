@@ -727,22 +727,24 @@ export default class GuestSponsorInfoWebPart extends BaseClientSideWebPart<IGues
   /**
    * Renders into the container's React root, creating it on first use.
    * React 18 binds a root to its container once; calling createRoot again on
-   * the same element would start a second, competing tree.
+   * the same element would start a second, competing tree. `owner` is the
+   * element the root is filed under when the container is a child the caller
+   * rebuilds, so _unmountReactTree(owner) still finds it.
    */
-  private _renderReactTree(tree: React.ReactElement, container: Element): void {
-    let root = this._reactRoots.get(container);
+  private _renderReactTree(tree: React.ReactElement, container: Element, owner: Element = container): void {
+    let root = this._reactRoots.get(owner);
     if (!root) {
       root = createRoot(container);
-      this._reactRoots.set(container, root);
+      this._reactRoots.set(owner, root);
     }
     root.render(tree);
   }
 
-  /** Unmounts and forgets the container's root; a container without one is left alone. */
-  private _unmountReactTree(container: Element): void {
-    const root = this._reactRoots.get(container);
+  /** Unmounts and forgets the owner's root; an element without one is left alone. */
+  private _unmountReactTree(owner: Element): void {
+    const root = this._reactRoots.get(owner);
     if (!root) return;
-    this._reactRoots.delete(container);
+    this._reactRoots.delete(owner);
     root.unmount();
   }
 
@@ -846,7 +848,7 @@ export default class GuestSponsorInfoWebPart extends BaseClientSideWebPart<IGues
   private _renderDiagSiteEveryoneField(element: HTMLElement | undefined): void {
     if (!element) return;
     const diag = this._diagnosticsResult;
-    if (!diag) { element.innerHTML = ''; return; }
+    if (!diag) { this._unmountReactTree(element); element.innerHTML = ''; return; }
     let text: string;
     let intent: 'info' | 'success' | 'warning' | 'error' = 'info';
     switch (diag.siteEveryoneAccess) {
@@ -978,6 +980,8 @@ export default class GuestSponsorInfoWebPart extends BaseClientSideWebPart<IGues
     tooltipText: string
   ): void {
     if (!element) return;
+    // The row is rebuilt on every render, so the previous icon root goes first.
+    this._unmountReactTree(element);
     element.innerHTML = '';
 
     const bodyText = this._v9Theme.colorNeutralForeground1;
@@ -1026,7 +1030,8 @@ export default class GuestSponsorInfoWebPart extends BaseClientSideWebPart<IGues
         )
       )
     ),
-    iconHost
+    iconHost,
+    element
     );
   }
 
