@@ -16,7 +16,7 @@ For a visual system overview, see [architecture-diagram.md](architecture-diagram
 
 Outside the devcontainer, run `mise install` in the repository root:
 [mise](https://mise.jdx.dev) installs the lint tools `mise.toml` pins, and
-the Node.js version from `.nvmrc`.
+the Node.js version from `.tool-versions`.
 
 ## Quick Start
 

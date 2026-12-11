@@ -5,10 +5,12 @@
 # it. A machine that cannot install one version holds an older one in the
 # gitignored mise.local.toml, never here.
 
-[settings]
-# Node stays pinned in .nvmrc; mise reads that file rather than pinning Node a
-# second time.
-idiomatic_version_file_enable_tools = ["node"]
+# Node is pinned once, in .tool-versions, which mise, actions/setup-node and
+# Renovate's asdf manager all read. Not here and not in .nvmrc: mise locks a
+# Node from either in mise.lock, which then goes stale on every raise, and a
+# second locked Node makes Renovate take it for the dry-run task's (#161).
+# mise does not lock tools from .tool-versions; it checks Node's download
+# against nodejs.org's SHASUMS256.txt (node.verify).
 
 [tools]
 # Runs scripts/decisions.py (standard library only).

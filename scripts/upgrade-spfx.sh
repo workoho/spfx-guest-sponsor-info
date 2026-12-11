@@ -148,7 +148,7 @@ echo "    - .devcontainer/devcontainer.json  (NODE_VERSION build arg)"
 echo "    - .devcontainer/Dockerfile         (NODE_VERSION ARG default)"
 echo "    - package.json                     (engines.node field)"
 echo "    - .github/workflows/release.yml    (node-version)"
-echo "    - .nvmrc"
+echo "    - .tool-versions"
 echo ""
 
 # ── Step 4: Install updated packages ─────────────────────────────────────
