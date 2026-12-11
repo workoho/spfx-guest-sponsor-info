@@ -118,8 +118,12 @@ export interface IGuestSponsorInfoWebPartProps {
    * When false, an active Exchange Online license serves as the mailbox proxy.
    */
   requireUserMailbox: boolean;
-  /** Azure Maps subscription key used for inline map preview. */
-  azureMapsSubscriptionKey: string;
+  /**
+   * Show the inline address map preview. The Guest Sponsor API renders it with
+   * its managed identity. Preset to true for new instances (manifest);
+   * instances stored before data version 1.1 are migrated in onAfterDeserialize.
+   */
+  showAddressMap?: boolean;
   /** Map provider mode: 'auto' for OS-specific, 'manual' for unified. Default: 'auto'. */
   mapProviderConfigMode?: 'auto' | 'manual' | 'none';
   /** iOS map provider (auto mode). Default: 'apple'. */
@@ -225,18 +229,11 @@ export default class GuestSponsorInfoWebPart extends BaseClientSideWebPart<IGues
         cardLayout: this.properties.cardLayout ?? 'auto',
         cardLayoutAutoThreshold: this.properties.cardLayoutAutoThreshold ?? 3,
         hostTenantId: this.context.pageContext.aadInfo.tenantId.toString(),
-        functionUrl: this.properties.functionUrl
-          ? `https://${this.properties.functionUrl.replace(/^https?:\/\//i, '').replace(/\/$/, '')}/api/getGuestSponsors`
-          : undefined,
-        presenceUrl: this.properties.functionUrl
-          ? `https://${this.properties.functionUrl.replace(/^https?:\/\//i, '').replace(/\/$/, '')}/api/getPresence`
-          : undefined,
-        pingUrl: this.properties.functionUrl
-          ? `https://${this.properties.functionUrl.replace(/^https?:\/\//i, '').replace(/\/$/, '')}/api/ping`
-          : undefined,
-        photoUrl: this.properties.functionUrl
-          ? `https://${this.properties.functionUrl.replace(/^https?:\/\//i, '').replace(/\/$/, '')}/api/getPhoto`
-          : undefined,
+        functionUrl: this._functionEndpoint('getGuestSponsors'),
+        presenceUrl: this._functionEndpoint('getPresence'),
+        pingUrl: this._functionEndpoint('ping'),
+        photoUrl: this._functionEndpoint('getPhoto'),
+        addressMapUrl: this._functionEndpoint('getAddressMap'),
         webPartClientId: this.properties.webPartClientId || undefined,
         aadHttpClient: this._aadHttpClient,
         showBusinessPhones: this.properties.showBusinessPhones ?? true,
@@ -250,7 +247,7 @@ export default class GuestSponsorInfoWebPart extends BaseClientSideWebPart<IGues
         sponsorFilter: this.properties.sponsorFilter ?? 'teams',
         requireUserMailbox: this.properties.requireUserMailbox ?? true,
         sessionCacheTtlMinutes: Math.min(480, Math.max(2, this.properties.sessionCacheTtlMinutes ?? 30)),
-        azureMapsSubscriptionKey: this.properties.azureMapsSubscriptionKey || undefined,
+        showAddressMap: this.properties.showAddressMap === true,
         externalMapProvider: getEffectiveMapProvider(
           navigator.userAgent,
           buildMapProviderConfig(this.properties)
@@ -357,6 +354,16 @@ export default class GuestSponsorInfoWebPart extends BaseClientSideWebPart<IGues
     this._acquireClientsInBackground();
   }
 
+  /**
+   * HTTPS URL of a Guest Sponsor API endpoint, or undefined while no Function
+   * URL is configured. Accepts the configured host with or without scheme and
+   * trailing slash.
+   */
+  private _functionEndpoint(name: string): string | undefined {
+    const host = this.properties.functionUrl?.replace(/^https?:\/\//i, '').replace(/\/$/, '');
+    return host ? `https://${host}/api/${name}` : undefined;
+  }
+
   private _handleThemeChanged = (args: ThemeChangedEventArgs): void => {
     this._theme = args.theme;
     this._v9Theme = this._buildV9Theme(args.theme);
@@ -383,13 +390,10 @@ export default class GuestSponsorInfoWebPart extends BaseClientSideWebPart<IGues
    * errors are silently ignored because this is purely informational.
    */
   private _checkGitHubRelease(): void {
-    const functionUrl = this.properties.functionUrl;
+    const releaseCheckUrl = this._functionEndpoint('getLatestRelease');
     const aadHttpClient = this._aadHttpClient;
     // No function configured or client not yet acquired — skip silently.
-    if (!functionUrl || !aadHttpClient) return;
-
-    const releaseCheckUrl =
-      `https://${functionUrl.replace(/^https?:\/\//i, '').replace(/\/$/, '')}/api/getLatestRelease`;
+    if (!releaseCheckUrl || !aadHttpClient) return;
 
     aadHttpClient
       .get(releaseCheckUrl, AadHttpClient.configurations.v1)
@@ -621,8 +625,30 @@ export default class GuestSponsorInfoWebPart extends BaseClientSideWebPart<IGues
     this._unmountReactTree(this.domElement);
   }
 
+  /**
+   * 1.1: the inline map comes from the Function; showAddressMap replaces the
+   * browser-side azureMapsSubscriptionKey.
+   */
   protected get dataVersion(): Version {
-    return Version.parse('1.0');
+    return Version.parse('1.1');
+  }
+
+  protected onAfterDeserialize(
+    deserializedObject: IGuestSponsorInfoWebPartProps & { azureMapsSubscriptionKey?: string },
+    dataVersion: Version
+  ): IGuestSponsorInfoWebPartProps {
+    if (dataVersion.lessThan(Version.parse('1.1'))) {
+      // Instances saved before the map came from the Function showed it only
+      // when a key was entered; keep that choice. The key itself is useless
+      // now (the Maps account no longer accepts keys) and leaves the page on
+      // the next save.
+      const { azureMapsSubscriptionKey, ...properties } = deserializedObject;
+      return {
+        ...properties,
+        showAddressMap: properties.showAddressMap ?? Boolean(azureMapsSubscriptionKey?.trim()),
+      };
+    }
+    return deserializedObject;
   }
 
   protected onPropertyPaneOpened(): void {
@@ -1538,11 +1564,12 @@ export default class GuestSponsorInfoWebPart extends BaseClientSideWebPart<IGues
                     // None mode: all map links disabled — no sub-dropdowns needed
                   ]),
                   PropertyPaneHorizontalRule(),
-                  // Azure Maps key: optional inline preview image
+                  // Inline preview image, rendered by the Function with Azure Maps
                   this._sectionHeaderField('contactMapPreview', strings.PpSectionMapPreview),
                   this._descriptionField('azureMapsPreviewHint', strings.AzureMapsPreviewHint),
-                  PropertyPaneTextField('azureMapsSubscriptionKey', {
-                    label: strings.AzureMapsSubscriptionKeyFieldLabel,
+                  PropertyPaneToggle('showAddressMap', {
+                    label: strings.ShowAddressMapFieldLabel,
+                    checked: this.properties.showAddressMap === true,
                   }),
                 ] : []),
               ]

@@ -113,7 +113,7 @@ define([], function () {
     ShowStreetAddressFieldLabel: "Mostra via",
     ShowPostalCodeFieldLabel: "Mostra CAP",
     ShowStateFieldLabel: "Mostra stato/regione",
-    AzureMapsSubscriptionKeyFieldLabel: "Chiave sottoscrizione Azure Maps",
+    ShowAddressMapFieldLabel: "Mostra anteprima mappa in linea",
     MapProviderModeAutoLabel: "Modalità automatica (consigliata)",
     MapProviderModeManualLabel: "Manuale (uguale per tutti i dispositivi)",
     MapProviderModeHint:
@@ -132,7 +132,7 @@ define([], function () {
     AddressMapProviderHint:
       "Attiva almeno la città e il paese — è sufficiente perché qualsiasi provider di mappe mostri una posizione significativa.",
     AzureMapsPreviewHint:
-      "Aggiunga la chiave di sottoscrizione di Azure Maps per mostrare una piccola anteprima della mappa nella sezione contatti. Se ha distribuito la Guest Sponsor API, è stato incluso anche un account Azure Maps — copi la chiave dalle relative impostazioni di autenticazione. Senza chiave viene mostrato solo il link alla mappa qui sopra.",
+      "Mostra una piccola mappa dell'indirizzo dello sponsor nella sezione contatti. La Guest Sponsor API la genera con l'account Azure Maps della propria distribuzione, quindi qui non serve alcuna chiave. Senza tale account viene mostrato solo il link alla mappa qui sopra.",
     ShowManagerFieldLabel: "Mostra responsabile",
     UseInformalAddressFieldLabel: "Trattamento informale (tu)",
     SponsorEligibilityGroupName: "Idoneità dello sponsor",

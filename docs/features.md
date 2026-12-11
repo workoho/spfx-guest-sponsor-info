@@ -53,9 +53,10 @@ needs to actually reach their sponsor:
   that shows a checkmark confirmation for 1.5 s
 - **Office location** and **full address** (street, city, state, ZIP, country),
   configurable field by field so admins can expose exactly what is relevant
-- **Inline map preview** via Azure Maps (when a subscription key is configured),
-  or an external map link to Bing, Google, Apple Maps, or OpenStreetMap —
-  whichever fits the organisation
+- **Inline map preview** via Azure Maps, rendered by the Guest Sponsor API
+  with its Managed Identity (no key in the web part), or an external map link
+  to Bing, Google, Apple Maps, or OpenStreetMap — whichever fits the
+  organisation
 - **Teams Chat** and **Audio Call** buttons that open directly in the native
   Teams client, built with the correct guest tenant context so they work even
   when the guest belongs to a different home tenant

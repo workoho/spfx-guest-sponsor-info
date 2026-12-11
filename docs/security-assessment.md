@@ -82,15 +82,29 @@ Function boundary.
   Future changes should not place secrets, internal-only endpoints, or private
   tokens in web part properties or front-end code.
 
-## Client-Side Configuration Caveat
+## Inline Address Map
 
-The optional Azure Maps subscription key for inline address previews is used
-from the browser and is therefore visible to page viewers and browser tooling.
+The inline address map no longer needs a client-side key. The Azure Function
+geocodes the address and renders the static map with its Managed Identity
+(Azure Maps Search and Render Data Reader on the account), and the Azure Maps
+account has key authentication disabled.
 
-- Treat that key as a client-distributed billing token, not as a confidentiality
-  boundary.
-- If this is unacceptable in your environment, leave inline map preview
-  disabled and rely on the external map link fallback instead.
+- `getAddressMap` takes a sponsor ID, not an address, and reads the address
+  from Graph, so a signed-in user cannot use it to geocode arbitrary input on
+  the customer's Azure Maps account.
+- It serves only the caller's direct sponsors, never a manager. On every
+  request it refuses disabled accounts, resource accounts and sponsors
+  without any active plan, which `getGuestSponsors` withholds under every
+  filter. With a presence token it serves only the sponsors whose address
+  the caller actually received.
+- The token is optional, and the license and mailbox filters are chosen by
+  the caller's query string, so they are not mirrored. One edge case is
+  therefore served without a token but never returned by `getGuestSponsors`,
+  and only when MailboxSettings.Read is granted: an enabled direct sponsor
+  whose mailbox purpose is anything but `user` or `linked` and whose active
+  plans include no Exchange plan.
+- Rendered maps are cached per Function worker for a day, which bounds the
+  Azure Maps transactions per distinct address.
 
 ## Residual Risks And Assumptions
 
@@ -204,8 +218,7 @@ deployments, but steady-state runtime depends on the deployment container.
 - Grant only the optional Graph permissions you actually use.
 - Restrict Azure RBAC around the Function App, App Registration, and log
   resources to a small set of trusted admins.
-- Treat all client-side configuration as public, especially the optional Azure
-  Maps key.
+- Treat all client-side configuration as public.
 - Monitor for repeated `401`, `403`, `429`, `PHOTO_ACCESS_DENIED`, and
   `client-validation-failed` events.
 - Reassess the deployment after tenant-wide authentication, App Registration,

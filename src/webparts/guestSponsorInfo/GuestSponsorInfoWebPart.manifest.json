@@ -73,7 +73,8 @@
       ],
       "properties": {
         "showTitle": true,
-        "titleSize": "h2"
+        "titleSize": "h2",
+        "showAddressMap": true
       }
     }
   ]

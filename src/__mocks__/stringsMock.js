@@ -81,8 +81,7 @@ module.exports = {
   CopyCityAriaLabel: 'Copy city',
   CopyCountryAriaLabel: 'Copy country',
 
-  ShowAddressMapFieldLabel: 'Show address map preview',
-  AzureMapsSubscriptionKeyFieldLabel: 'Azure Maps subscription key',
+  ShowAddressMapFieldLabel: 'Show inline map preview',
   MapProviderModeAutoLabel: 'Auto mode (recommended)',
   MapProviderModeManualLabel: 'Manual (same for all devices)',
   MapProviderModeHint: 'Choose a map provider for each operating system, including iOS and Android. Links open in the browser or the provider\'s app if installed.',
@@ -99,7 +98,7 @@ module.exports = {
   MapProviderNoneOption: 'Disabled (no map link)',
   AddressMapProviderHint: 'Enable at least city and country — that is sufficient for any map provider to show a meaningful location.',
   AzureMapsPreviewHint:
-    'Optional: Add your Azure Maps subscription key to show a small inline map preview in the contact section. If you deployed the Guest Sponsor API, an Azure Maps account was included — copy the key from its Authentication settings. Without a key, only the map link above is shown.',
+    "Shows a small map of the sponsor's address in the contact section. The Guest Sponsor API renders it with the Azure Maps account from its deployment, so no key is needed here. Without that account, only the map link above is shown.",
   AddressMapFallbackHint: 'If no Azure Maps key is configured or map lookup fails, an external map link is shown.',
   UseInformalAddressFieldLabel: 'Use informal salutation (du/tu)',
 

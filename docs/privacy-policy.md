@@ -190,7 +190,7 @@ The following commitments apply to the Solution as a marketplace offering:
 | Service | Used by | Data sent | Link |
 |-|-|-|-|
 | Microsoft Graph API | Azure Function | Sponsor lookups, presence, mailbox settings, joinedTeams, and photo fetches via Managed Identity | [Privacy Statement](https://privacy.microsoft.com/privacystatement) |
-| Azure Maps (optional) | Web part browser | Address query and Azure Maps subscription key when inline map preview is enabled | [Privacy Statement](https://privacy.microsoft.com/privacystatement) |
+| Azure Maps (optional) | Azure Function | The sponsor's address fields shown in the card, for geocoding and the map image, when the inline map preview is enabled — via Managed Identity, no browser calls | [Privacy Statement](https://privacy.microsoft.com/privacystatement) |
 | GitHub Releases API | Azure Function (timer trigger, every 6 h) | `User-Agent` with function version — no browser calls | [Privacy Statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement) |
 | Azure Application Insights | Azure Function | Structured traces (redacted IDs only) | Stored in **your** subscription |
 

@@ -111,7 +111,7 @@ define([], function () {
     ShowStreetAddressFieldLabel: "Straat weergeven",
     ShowPostalCodeFieldLabel: "Postcode weergeven",
     ShowStateFieldLabel: "Provincie/regio weergeven",
-    AzureMapsSubscriptionKeyFieldLabel: "Azure Maps-abonnementsleutel",
+    ShowAddressMapFieldLabel: "Inline kaartvoorbeeld tonen",
     MapProviderModeAutoLabel: "Automatische modus (aanbevolen)",
     MapProviderModeManualLabel: "Handmatig (hetzelfde voor alle apparaten)",
     MapProviderModeHint:
@@ -130,7 +130,7 @@ define([], function () {
     AddressMapProviderHint:
       "Activeer minimaal stad en land — dat volstaat voor elke kaartprovider om een zinvolle locatie weer te geven.",
     AzureMapsPreviewHint:
-      "Voeg uw Azure Maps-abonnementssleutel toe om een kleine kaartvoorbeeldweergave in de contactsectie te tonen. Als u de Guest Sponsor API hebt geïmplementeerd, is er ook een Azure Maps-account meegeleverd — kopieer de sleutel uit de verificatie-instellingen. Zonder sleutel wordt alleen de kaartlink hierboven getoond.",
+      "Toont een kleine kaart van het adres van de sponsor in de contactsectie. De Guest Sponsor API maakt deze met het Azure Maps-account uit de eigen implementatie, dus hier is geen sleutel nodig. Zonder dat account wordt alleen de kaartlink hierboven getoond.",
     ShowManagerFieldLabel: "Manager weergeven",
     UseInformalAddressFieldLabel: "Informeel aanspreken (jij/je)",
     SponsorEligibilityGroupName: "Sponsorgeschiktheid",

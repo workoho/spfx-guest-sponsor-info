@@ -14,9 +14,9 @@ For telemetry and attribution details, see [telemetry.md](telemetry.md).
   - [Step 2 - Update the package source](#step-2---update-the-package-source)
   - [Step 3 - Upgrade the installed site app instance](#step-3---upgrade-the-installed-site-app-instance)
 - [Inline Address Map (Azure Maps)](#inline-address-map-azure-maps)
-  - [Step 1 - Decide whether inline map rendering is needed](#step-1---decide-whether-inline-map-rendering-is-needed)
-  - [Step 2 (Optional) - Configure the Azure Maps key](#step-2-optional---configure-the-azure-maps-key)
-  - [Step 3 (Optional) - Allow required endpoints in CSP](#step-3-optional---allow-required-endpoints-in-csp)
+  - [How the map is rendered](#how-the-map-is-rendered)
+  - [Turn the preview on or off](#turn-the-preview-on-or-off)
+  - [Upgrading from a version that used an Azure Maps key](#upgrading-from-a-version-that-used-an-azure-maps-key)
 - [Updating the Function](#updating-the-function)
   - [Step 1 - Update the function package](#step-1---update-the-function-package)
   - [Alternative - Manual deployment via Azure CLI](#alternative---manual-deployment-via-azure-cli)
@@ -129,41 +129,49 @@ app instance is active.
 
 ## Inline Address Map (Azure Maps)
 
-### Step 1 - Decide whether inline map rendering is needed
+### How the map is rendered
 
 The Azure deployment creates an Azure Maps account by default
-(`deployAzureMaps=true`), but the web part does not use it until you configure
-an Azure Maps subscription key in the property pane.
+(`deployAzureMaps=true`). The Azure Function geocodes the sponsor's address and
+renders the static map image itself, authenticated as its Managed Identity
+(role **Azure Maps Search and Render Data Reader** on the account). The account
+has key authentication disabled, so no key exists that a browser could see.
 
-If you leave the key empty, the sponsor card falls back to the external map
-link. No Azure Maps requests are sent in that state.
+The web part asks the Function's `/api/getAddressMap` endpoint for a sponsor or
+manager ID and the address fields it shows; the Function reads the address from
+Microsoft Graph. The browser sends no request to Azure Maps, so a Content
+Security Policy needs no `atlas.microsoft.com` entry.
 
-### Step 2 (Optional) - Configure the Azure Maps key
+Azure Maps pricing is request-based with a free monthly quota. The Function
+caches each rendered map per worker for a day. Without an Azure Maps account
+(`deployAzureMaps=false`) the Function answers `MAPS_NOT_CONFIGURED` and the
+card shows the external map link only.
 
-1. Get the key:
+### Turn the preview on or off
 
-   ```bash
-   az maps account keys list \
-     -g <resource-group> \
-     -n <azure-maps-account-name> \
-     --query primaryKey -o tsv
-   ```
+In the web part property pane, under the inline map preview section, use
+**Show inline map preview**. New web part instances have it on. The external
+map link (`Bing`, `Google`, `Apple`, `OpenStreetMap`, or none) is configured
+separately and is shown either way.
 
-2. In the web part property pane:
-    - Enable **Show address map preview**
-    - Paste the value into **Azure Maps subscription key**
-    - Choose the fallback provider (`Bing`, `Google`, `Apple`, `OpenStreetMap`)
+### Upgrading from a version that used an Azure Maps key
 
-### Step 3 (Optional) - Allow required endpoints in CSP
+Re-run the deployment (see
+[Re-run the full deployment](#advanced---re-run-the-full-deployment-when-infrastructure-changes)).
+That one run disables key authentication on the Azure Maps account, assigns the
+role to the Function's Managed Identity and sets the `AZURE_MAPS_CLIENT_ID` app
+setting. No manual step follows.
 
-If your environment uses a restrictive Content Security Policy, allow at least:
-
-- `https://atlas.microsoft.com` (geocoding and static map image)
-- The selected external map provider domain for fallback links
-
-Azure Maps pricing is request-based with a free monthly quota on S0. If no key
-is configured in the web part, no Azure Maps requests are issued by this
-solution.
+- A web part from the earlier version still calls Azure Maps with its key. That
+  call now fails and the card hides the map preview; the address and the map
+  link stay. Update the web part package in the app catalog to get the preview
+  back.
+- The updated web part turns **Show inline map preview** on for every instance
+  that had a key configured and off for every instance that had none. The stored
+  key is dropped from the page the next time an editor saves it; it is useless
+  either way.
+- An updated web part against a Function that was not yet re-deployed gets no
+  map and shows the map link only.
 
 ---
 

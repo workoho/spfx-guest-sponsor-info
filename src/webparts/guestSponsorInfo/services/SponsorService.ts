@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Julian Pawlowski <https://github.com/jpawlowski>
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 
-import { AadHttpClient } from '@microsoft/sp-http';
+import { AadHttpClient, HttpClientResponse } from '@microsoft/sp-http';
 import { ISponsor } from './ISponsor';
 
 /** Result returned by getSponsorsViaProxy. */
@@ -145,6 +145,22 @@ export async function getSponsorsViaProxy(
 }
 
 /**
+ * GET against the Function, sending the signed presence token when there is
+ * one so the Function can authorize the target user without a Graph call.
+ */
+function getWithPresenceToken(
+  aadHttpClient: AadHttpClient,
+  url: string,
+  presenceToken: string | undefined
+): Promise<HttpClientResponse> {
+  return aadHttpClient.get(
+    url,
+    AadHttpClient.configurations.v1,
+    presenceToken ? { headers: { 'X-Presence-Token': presenceToken } } : undefined
+  );
+}
+
+/**
  * Fetches presence for a list of user IDs via the Azure Function proxy.
  *
  * The proxy calls Graph with application permissions (Managed Identity), which
@@ -173,11 +189,7 @@ export async function getPresencesViaProxy(
   try {
     const params = new URLSearchParams({ ids: userIds.join(',') });
     const url = `${presenceUrl}?${params.toString()}`;
-    const headers: Record<string, string> = {};
-    if (presenceToken) headers['X-Presence-Token'] = presenceToken;
-    const response = await aadHttpClient.get(url, AadHttpClient.configurations.v1,
-      Object.keys(headers).length > 0 ? { headers } : undefined
-    );
+    const response = await getWithPresenceToken(aadHttpClient, url, presenceToken);
     if (!response.ok) return { map }; // fail-open: preserve existing presence data
     const data = await response.json() as {
       presences?: Array<{ id: string; availability?: string; activity?: string }>;
@@ -229,13 +241,7 @@ export function loadManagerPhotosViaProxy(
     try {
       const params = new URLSearchParams({ userId: sponsor.managerId });
       const url = `${photoUrl}?${params.toString()}`;
-      const headers: Record<string, string> = {};
-      if (presenceToken) headers['X-Presence-Token'] = presenceToken;
-      const response = await aadHttpClient.get(
-        url,
-        AadHttpClient.configurations.v1,
-        Object.keys(headers).length > 0 ? { headers } : undefined
-      );
+      const response = await getWithPresenceToken(aadHttpClient, url, presenceToken);
       if (!response.ok) {
         onUpdate(sponsor.id, undefined);
         return;
@@ -252,3 +258,67 @@ export function loadManagerPhotosViaProxy(
   }
 }
 
+
+/** Address fields the card can show, as the Function's `fields` parameter names them. */
+export type AddressMapField = 'street' | 'postalCode' | 'city' | 'state' | 'country';
+
+/** Loads the inline map for a user's address; undefined when there is none to show. */
+export type AddressMapLoader = (userId: string, fields: AddressMapField[]) => Promise<string | undefined>;
+
+/** Per-page cache of map requests, keyed by request URL. Failures are not kept. */
+const addressMapRequests = new Map<string, Promise<string | undefined>>();
+/** Endpoints that answered MAPS_NOT_CONFIGURED: the deployment has no Maps account. */
+const addressMapUnavailable = new Set<string>();
+
+/**
+ * Fetches the inline address map for a sponsor or manager from the Azure
+ * Function (`/api/getAddressMap`), which renders it with Azure Maps under its
+ * managed identity. The browser holds no Maps credential.
+ *
+ * Resolves to a `data:image/png` URL, or undefined when there is no map to
+ * show. Never rejects: the map is supplemental, and the card shows the address
+ * and map link without it.
+ *
+ * @param addressMapUrl - Full URL of the Azure Function `/api/getAddressMap` endpoint.
+ * @param aadHttpClient - Pre-acquired AAD HTTP client scoped to the Function App Registration.
+ * @param userId        - Entra object ID of the sponsor or manager.
+ * @param fields        - Address fields the card shows.
+ * @param presenceToken - Optional signed token from the last getGuestSponsors response.
+ */
+export function getAddressMapViaProxy(
+  addressMapUrl: string,
+  aadHttpClient: AadHttpClient,
+  userId: string,
+  fields: AddressMapField[],
+  presenceToken: string | undefined
+): Promise<string | undefined> {
+  if (addressMapUnavailable.has(addressMapUrl)) return Promise.resolve(undefined);
+  const params = new URLSearchParams({ userId, fields: fields.join(',') });
+  const url = `${addressMapUrl}?${params.toString()}`;
+  const pending = addressMapRequests.get(url);
+  if (pending) return pending;
+
+  const request = (async (): Promise<string | undefined> => {
+    const response = await getWithPresenceToken(aadHttpClient, url, presenceToken);
+    if (response.ok) {
+      const data = await response.json() as { mapUrl?: unknown };
+      // Only a PNG data URL may reach the <img src>.
+      return typeof data.mapUrl === 'string' && data.mapUrl.startsWith('data:image/png;base64,')
+        ? data.mapUrl
+        : undefined;
+    }
+    if (response.status === 404) {
+      // A definite "no map" (no Maps account, no address, no precise match): keep it.
+      const data = await response.json().catch(() => ({})) as { reasonCode?: unknown };
+      if (data.reasonCode === 'MAPS_NOT_CONFIGURED') addressMapUnavailable.add(addressMapUrl);
+      return undefined;
+    }
+    addressMapRequests.delete(url);
+    return undefined;
+  })().catch(() => {
+    addressMapRequests.delete(url);
+    return undefined;
+  });
+  addressMapRequests.set(url, request);
+  return request;
+}

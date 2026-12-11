@@ -49,6 +49,9 @@ param appClientId string
 @description('Name of the Application Insights component in this resource group. Pass an empty string when monitoring is disabled.')
 param appInsightsName string
 
+@description('Name of the Azure Maps account in this resource group. Pass an empty string when Azure Maps is not deployed.')
+param azureMapsAccountName string
+
 @description('Resource tags to apply to all resources in this module.')
 param tags object
 
@@ -144,7 +147,16 @@ var sharedAppSettings = [
   { name: 'APP_VERSION', value: appVersion }
 ]
 
-var effectiveSharedAppSettings = concat(sharedAppSettings, monitoringAppSettings)
+// The Function calls Azure Maps with its managed identity. Entra requests name
+// the account by its uniqueId in the x-ms-client-id header; no key is stored.
+var mapsEnabled = !empty(azureMapsAccountName)
+var mapsAppSettings = mapsEnabled
+  ? [
+      { name: 'AZURE_MAPS_CLIENT_ID', value: azureMapsAccount!.properties.uniqueId }
+    ]
+  : []
+
+var effectiveSharedAppSettings = concat(sharedAppSettings, monitoringAppSettings, mapsAppSettings)
 
 // EasyAuth configuration.
 var easyAuthProperties = {
@@ -254,6 +266,7 @@ resource scmBasicAuthPolicy 'Microsoft.Web/sites/basicPublishingCredentialsPolic
 //   b7e6dc6d-f1e8-4753-8033-0f276bb0955b  Storage Blob Data Owner
 //   0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3  Storage Table Data Contributor
 //   3913510d-42f4-4e42-8a64-420c390055eb  Monitoring Metrics Publisher
+//   6be48352-4f82-47c9-ad5e-0acacefdb005  Azure Maps Search and Render Data Reader
 
 var functionAppResourceId = resourceId('Microsoft.Web/sites', functionAppName)
 var monitoringMetricsPublisherRoleId = '3913510d-42f4-4e42-8a64-420c390055eb'
@@ -278,6 +291,34 @@ resource storageTableRole 'Microsoft.Authorization/roleAssignments@2022-04-01' =
     roleDefinitionId: subscriptionResourceId(
       'Microsoft.Authorization/roleDefinitions',
       '0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3'
+    )
+    principalId: functionApp.identity.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+// ── Azure Maps role assignment ───────────────────────────────────────────────
+// Geocoding and the static map image for getAddressMap. Search and Render Data
+// Reader covers exactly the two data actions the Function uses
+// (services/search/read, services/render/read); Azure Maps Data Reader would
+// add every other read API of the account.
+var azureMapsSearchRenderReaderRoleId = '6be48352-4f82-47c9-ad5e-0acacefdb005'
+
+resource azureMapsAccount 'Microsoft.Maps/accounts@2023-06-01' existing = if (mapsEnabled) {
+  name: azureMapsAccountName
+}
+
+resource azureMapsReaderRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (mapsEnabled) {
+  scope: azureMapsAccount
+  name: guid(
+    resourceId('Microsoft.Maps/accounts', azureMapsAccountName),
+    functionAppResourceId,
+    azureMapsSearchRenderReaderRoleId
+  )
+  properties: {
+    roleDefinitionId: subscriptionResourceId(
+      'Microsoft.Authorization/roleDefinitions',
+      azureMapsSearchRenderReaderRoleId
     )
     principalId: functionApp.identity.principalId
     principalType: 'ServicePrincipal'

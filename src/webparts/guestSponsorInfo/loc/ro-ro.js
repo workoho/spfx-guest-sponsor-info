@@ -116,7 +116,7 @@ define([], function () {
     ShowStreetAddressFieldLabel: "Afișați strada",
     ShowPostalCodeFieldLabel: "Afișați codul poștal",
     ShowStateFieldLabel: "Afișați județul/regiunea",
-    AzureMapsSubscriptionKeyFieldLabel: "Cheie de abonament Azure Maps",
+    ShowAddressMapFieldLabel: "Afișați previzualizarea hărții integrate",
     MapProviderModeAutoLabel: "Mod automat (recomandat)",
     MapProviderModeManualLabel: "Manual (același pentru toate dispozitivele)",
     MapProviderModeHint:
@@ -135,7 +135,7 @@ define([], function () {
     AddressMapProviderHint:
       "Activați cel puțin orașul și țara — aceasta este suficientă pentru orice furnizor de hărți pentru a afișa o locație semnificativă.",
     AzureMapsPreviewHint:
-      "Adăugați cheia de abonament Azure Maps pentru a afișa o previzualizare mică a hărții în secțiunea de contact. Dacă ați implementat API-ul Guest Sponsor, un cont Azure Maps a fost inclus — copiați cheia din setările sale de autentificare. Fără o cheie, se afișează numai linkul la hartă de mai sus.",
+      "Afișează în secțiunea de contact o hartă mică a adresei sponsorului. API-ul Guest Sponsor o generează cu contul Azure Maps din implementarea sa, deci aici nu este necesară nicio cheie. Fără acest cont, se afișează numai linkul la hartă de mai sus.",
     ShowManagerFieldLabel: "Afișați managerul",
     UseInformalAddressFieldLabel: "Utilizați adresarea informală (tu)",
     SponsorEligibilityGroupName: "Eligibilitatea sponsorului",

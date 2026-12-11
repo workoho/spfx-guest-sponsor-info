@@ -106,7 +106,7 @@ define([], function () {
     ShowStreetAddressFieldLabel: "显示街道",
     ShowPostalCodeFieldLabel: "显示邮政编码",
     ShowStateFieldLabel: "显示省/州",
-    AzureMapsSubscriptionKeyFieldLabel: "Azure Maps 订阅密钥",
+    ShowAddressMapFieldLabel: "显示内联地图预览",
     MapProviderModeAutoLabel: "自动模式（推荐）",
     MapProviderModeManualLabel: "手动（所有设备相同）",
     MapProviderModeHint:
@@ -124,7 +124,7 @@ define([], function () {
     MapProviderNoneOption: "禁用（无地图链接）",
     AddressMapProviderHint: "至少启用城市和国家/地区 — 这足以让任何地图提供商显示有意义的位置。",
     AzureMapsPreviewHint:
-      "添加 Azure Maps 订阅密钥后，可在联系信息区域显示一个小型地图预览。如果您已部署 Guest Sponsor API，其中已包含一个 Azure Maps 帐户 — 请从其身份验证设置中复制密钥。未配置密钥时，仅显示上方地图链接。",
+      "在联系信息区域显示赞助人地址的小型地图。Guest Sponsor API 使用其部署中的 Azure Maps 帐户生成地图，因此此处无需密钥。如果没有该帐户，则仅显示上方地图链接。",
     ShowManagerFieldLabel: "显示上级",
     UseInformalAddressFieldLabel: "使用非正式称谓",
     SponsorEligibilityGroupName: "保证人资格",
