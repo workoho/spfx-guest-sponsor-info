@@ -10,6 +10,7 @@ import { TokenCredentialAuthenticationProvider } from '@microsoft/microsoft-grap
 import packageJson from '../package.json';
 import { isNewerVersion, latestGitHubVersion, latestGitHubReleaseUrl } from './releaseState.js';
 import {
+  type AddressField,
   AzureMapsError,
   buildAddressQuery,
   getCachedAddressMap,
@@ -495,9 +496,13 @@ function getRateLimitConfig(): { enabled: boolean; maxRequests: number; windowMs
   return { enabled, maxRequests, windowMs };
 }
 
-type RateLimitEndpoint = 'getGuestSponsors' | 'getPresence' | 'getPhoto' | 'getAddressMap';
+/**
+ * The registered names of the endpoints that act on behalf of a caller and go
+ * through authorizedHandler. The name also keys their rate-limit windows.
+ */
+type AuthorizedEndpoint = 'getGuestSponsors' | 'getPresence' | 'getPhoto' | 'getAddressMap';
 
-function getRateLimitKey(endpoint: RateLimitEndpoint, subjectKey: string): string {
+function getRateLimitKey(endpoint: AuthorizedEndpoint, subjectKey: string): string {
   return `${endpoint}:${subjectKey}`;
 }
 
@@ -918,13 +923,14 @@ type RequestAuthorization =
  *    and its tenant, audience and calling-app claims (403,
  *    validateClientAuthorization).
  *
- * A new endpoint calls this before anything else that touches caller data.
+ * Only authorizedHandler calls this, so no endpoint can skip it or call it
+ * after touching caller data.
  */
 function authorizeRequest(
   request: HttpRequest,
   context: InvocationContext,
   correlationId: string,
-  endpoint: RateLimitEndpoint
+  endpoint: AuthorizedEndpoint
 ): RequestAuthorization {
   const callerOid = resolveCallerOid(request);
   if (!callerOid) {
@@ -1228,7 +1234,7 @@ function answerNonGet(request: HttpRequest, correlationId: string): HttpResponse
 function rateLimitCaller(
   request: HttpRequest,
   correlationId: string,
-  endpoint: RateLimitEndpoint,
+  endpoint: AuthorizedEndpoint,
   callerOid: string
 ): HttpResponseInit | undefined {
   const rateLimitConfig = getRateLimitConfig();
@@ -1246,6 +1252,80 @@ function rateLimitCaller(
   );
   response.headers = { ...(response.headers ?? {}), 'Retry-After': String(rateLimitResult.retryAfterSeconds ?? 60) };
   return response;
+}
+
+/** The request's parameters, or the 400 response the endpoint returns as is. */
+type ParsedRequest<P> =
+  | { params: P; response?: undefined }
+  | { params?: undefined; response: HttpResponseInit };
+
+/**
+ * Reads and validates the request's own parameters. Runs before the
+ * authorization gate, so it sees neither the caller nor the invocation
+ * context, and must not touch caller data.
+ */
+type RequestParser<P> = (request: HttpRequest, correlationId: string) => ParsedRequest<P>;
+
+/** The part of an endpoint that runs only for an authorized caller. */
+type AuthorizedHandler<P> = (
+  request: HttpRequest,
+  context: InvocationContext,
+  correlationId: string,
+  callerOid: string,
+  params: P
+) => Promise<HttpResponseInit>;
+
+/** Parser for an endpoint that validates no parameters before the gate. */
+const noParams: RequestParser<undefined> = () => ({ params: undefined });
+
+/**
+ * Builds the handler of an endpoint that acts on behalf of a caller. Every
+ * such endpoint is built here, so none can skip the authorization gate.
+ *
+ * In order: answers OPTIONS and non-GET methods (answerNonGet), validates the
+ * request's parameters (parseRequest, 400), runs the authorization gate
+ * (authorizeRequest, 401/403/429), applies the per-caller rate limit
+ * (rateLimitCaller, 429), and only then calls `handle`. `name` is the
+ * registered endpoint name and keys both rate limits.
+ */
+function authorizedHandler<P>(
+  name: AuthorizedEndpoint,
+  parseRequest: RequestParser<P>,
+  handle: AuthorizedHandler<P>
+): (request: HttpRequest, context: InvocationContext) => Promise<HttpResponseInit> {
+  return async (request, context) => {
+    const correlationId = getCorrelationId(request);
+
+    const methodResponse = answerNonGet(request, correlationId);
+    if (methodResponse) return methodResponse;
+
+    const parsed = parseRequest(request, correlationId);
+    if (parsed.response) return parsed.response;
+
+    const authorization = authorizeRequest(request, context, correlationId, name);
+    if (authorization.response) return authorization.response;
+    const { callerOid } = authorization;
+
+    const rateLimitResponse = rateLimitCaller(request, correlationId, name, callerOid);
+    if (rateLimitResponse) return rateLimitResponse;
+
+    return handle(request, context, correlationId, callerOid, parsed.params);
+  };
+}
+
+/** Requires the `userId` query parameter to be an Entra object ID. */
+function parseUserIdQuery(request: HttpRequest, correlationId: string): ParsedRequest<string> {
+  const userId = request.query.get('userId') ?? '';
+  if (!isValidGuid(userId)) {
+    return {
+      response: jsonErrorResponse(
+        request, 400, correlationId,
+        'Bad Request', 'INVALID_USER_ID',
+        'userId must be a valid Entra object ID (GUID)', false
+      ),
+    };
+  }
+  return { params: userId };
 }
 
 /**
@@ -1386,22 +1466,14 @@ async function authorizeTargetUser(
  * Azure CLI or environment-variable credentials instead.
  * No client secrets are stored anywhere.
  */
-export async function getGuestSponsors(
+export const getGuestSponsors = authorizedHandler('getGuestSponsors', noParams, handleGetGuestSponsors);
+
+async function handleGetGuestSponsors(
   request: HttpRequest,
-  context: InvocationContext
+  context: InvocationContext,
+  correlationId: string,
+  callerOid: string
 ): Promise<HttpResponseInit> {
-  const correlationId = getCorrelationId(request);
-
-  const methodResponse = answerNonGet(request, correlationId);
-  if (methodResponse) return methodResponse;
-
-  const authorization = authorizeRequest(request, context, correlationId, 'getGuestSponsors');
-  if (authorization.response) return authorization.response;
-  const { callerOid } = authorization;
-
-  const rateLimitResponse = rateLimitCaller(request, correlationId, 'getGuestSponsors', callerOid);
-  if (rateLimitResponse) return rateLimitResponse;
-
   // Version compatibility check.
   //
   // When the web part sends X-Client-Version and it does not match the running
@@ -2031,16 +2103,10 @@ app.http('getGuestSponsors', {
  * returns HTTP 200 with an empty presences array and logs a warning.  The caller
  * should preserve any previously loaded presence data on screen.
  */
-export async function getPresence(
-  request: HttpRequest,
-  context: InvocationContext
-): Promise<HttpResponseInit> {
-  const correlationId = getCorrelationId(request);
+export const getPresence = authorizedHandler('getPresence', parsePresenceIds, handleGetPresence);
 
-  const methodResponse = answerNonGet(request, correlationId);
-  if (methodResponse) return methodResponse;
-
-  // Parse and validate the 'ids' query parameter.
+/** Requires `ids` to hold at least one Entra object ID; keeps the first MAX_SPONSORS. */
+function parsePresenceIds(request: HttpRequest, correlationId: string): ParsedRequest<string[]> {
   const rawIds = request.query.get('ids') ?? '';
   const ids = rawIds
     .split(',')
@@ -2049,23 +2115,28 @@ export async function getPresence(
     .slice(0, MAX_SPONSORS); // cap to prevent abusive large requests
 
   if (ids.length === 0) {
-    return jsonErrorResponse(
-      request,
-      400,
-      correlationId,
-      'Bad Request',
-      'INVALID_IDS',
-      'ids must be a comma-separated list of up to 5 valid Entra object ID GUIDs',
-      false
-    );
+    return {
+      response: jsonErrorResponse(
+        request,
+        400,
+        correlationId,
+        'Bad Request',
+        'INVALID_IDS',
+        'ids must be a comma-separated list of up to 5 valid Entra object ID GUIDs',
+        false
+      ),
+    };
   }
+  return { params: ids };
+}
 
-  const authorization = authorizeRequest(request, context, correlationId, 'getPresence');
-  if (authorization.response) return authorization.response;
-  const { callerOid } = authorization;
-
-  const rateLimitResponse = rateLimitCaller(request, correlationId, 'getPresence', callerOid);
-  if (rateLimitResponse) return rateLimitResponse;
+async function handleGetPresence(
+  request: HttpRequest,
+  context: InvocationContext,
+  correlationId: string,
+  callerOid: string,
+  ids: string[]
+): Promise<HttpResponseInit> {
 
   // Mock mode — return demo presence without Graph credentials.
   if (isLocalDevelopmentHost() && isTrue(process.env.MOCK_MODE)) {
@@ -2286,31 +2357,15 @@ app.http('ping', {
  *   200 { photoUrl: "data:image/jpeg;base64,…" }
  *   404 when Graph returns 404 (no photo set for this user)
  */
-export async function getPhoto(
+export const getPhoto = authorizedHandler('getPhoto', parseUserIdQuery, handleGetPhoto);
+
+async function handleGetPhoto(
   request: HttpRequest,
-  context: InvocationContext
+  context: InvocationContext,
+  correlationId: string,
+  callerOid: string,
+  userId: string
 ): Promise<HttpResponseInit> {
-  const correlationId = getCorrelationId(request);
-
-  const methodResponse = answerNonGet(request, correlationId);
-  if (methodResponse) return methodResponse;
-
-  const userId = request.query.get('userId') ?? '';
-  if (!isValidGuid(userId)) {
-    return jsonErrorResponse(
-      request, 400, correlationId,
-      'Bad Request', 'INVALID_USER_ID',
-      'userId must be a valid Entra object ID (GUID)', false
-    );
-  }
-
-  const authorization = authorizeRequest(request, context, correlationId, 'getPhoto');
-  if (authorization.response) return authorization.response;
-  const { callerOid } = authorization;
-
-  const rateLimitResponse = rateLimitCaller(request, correlationId, 'getPhoto', callerOid);
-  if (rateLimitResponse) return rateLimitResponse;
-
   const credential = getAppCredential();
   const authorized = await authorizeTargetUser(
     request, context, correlationId, callerOid, userId, 'getPhoto', credential
@@ -2459,38 +2514,35 @@ async function authorizeAddressTarget(
  *       ADDRESS_NOT_FOUND when the shown fields hold no usable address,
  *       MAP_NO_MATCH when Azure Maps finds no match precise enough to show.
  */
-export async function getAddressMap(
+export const getAddressMap = authorizedHandler('getAddressMap', parseAddressMapQuery, handleGetAddressMap);
+
+/** Requires `userId` (an Entra object ID) and `fields` (parseAddressFields). */
+function parseAddressMapQuery(
   request: HttpRequest,
-  context: InvocationContext
-): Promise<HttpResponseInit> {
-  const correlationId = getCorrelationId(request);
-
-  const methodResponse = answerNonGet(request, correlationId);
-  if (methodResponse) return methodResponse;
-
-  const userId = request.query.get('userId') ?? '';
-  if (!isValidGuid(userId)) {
-    return jsonErrorResponse(
-      request, 400, correlationId,
-      'Bad Request', 'INVALID_USER_ID',
-      'userId must be a valid Entra object ID (GUID)', false
-    );
-  }
+  correlationId: string
+): ParsedRequest<{ userId: string; fields: AddressField[] }> {
+  const user = parseUserIdQuery(request, correlationId);
+  if (user.response) return user;
   const fields = parseAddressFields(request.query.get('fields'));
   if (!fields) {
-    return jsonErrorResponse(
-      request, 400, correlationId,
-      'Bad Request', 'INVALID_ADDRESS_FIELDS',
-      'fields must list one or more of street, postalCode, city, state, country without duplicates', false
-    );
+    return {
+      response: jsonErrorResponse(
+        request, 400, correlationId,
+        'Bad Request', 'INVALID_ADDRESS_FIELDS',
+        'fields must list one or more of street, postalCode, city, state, country without duplicates', false
+      ),
+    };
   }
+  return { params: { userId: user.params, fields } };
+}
 
-  const authorization = authorizeRequest(request, context, correlationId, 'getAddressMap');
-  if (authorization.response) return authorization.response;
-  const { callerOid } = authorization;
-
-  const rateLimitResponse = rateLimitCaller(request, correlationId, 'getAddressMap', callerOid);
-  if (rateLimitResponse) return rateLimitResponse;
+async function handleGetAddressMap(
+  request: HttpRequest,
+  context: InvocationContext,
+  correlationId: string,
+  callerOid: string,
+  { userId, fields }: { userId: string; fields: AddressField[] }
+): Promise<HttpResponseInit> {
 
   const mapsClientId = process.env.AZURE_MAPS_CLIENT_ID?.trim();
   if (!mapsClientId) {
